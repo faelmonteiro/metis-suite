@@ -75,7 +75,8 @@ aith() {
     if command -v zsh >/dev/null 2>&1 && [[ -f "$METIS_INSTALL_DIR/zsh/loader.zsh" ]]; then
         zsh -c 'METIS_DIR="$1"; shift; source "$METIS_DIR/zsh/loader.zsh" 2>/dev/null; aith "$@"' _ "$METIS_INSTALL_DIR" "$@"
     else
-        "$METIS_INSTALL_DIR/venv/bin/python" "$METIS_INSTALL_DIR/app/app.py" "$@"
+        echo "⚠️  O ZSH é necessário para o 'aith' (módulo zsh do Metis ausente)." >&2
+        return 1 2>/dev/null || exit 1
     fi
 }
 
@@ -206,7 +207,8 @@ fix() {
     elif [[ -x "$METIS_INSTALL_DIR/bin/metis" ]]; then
         "$METIS_INSTALL_DIR/bin/metis" fix "$@"
     else
-        "$METIS_INSTALL_DIR/venv/bin/python" "$METIS_INSTALL_DIR/app/app.py" "$@"
+        echo "⚠️  O ZSH é necessário para o menu 'fix' (módulo zsh do Metis ausente)." >&2
+        return 1 2>/dev/null || exit 1
     fi
 }
 
