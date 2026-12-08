@@ -237,8 +237,15 @@ fi
     # Atualiza dependências Python no venv
     if [ -d "$INSTALL_DIR/venv" ]; then
         echo -e "  ${CYAN}🐍 Atualizando dependências no venv...${NC}"
-        "$INSTALL_DIR/venv/bin/pip" install -r "$INSTALL_DIR/requirements.txt" --upgrade --quiet 2>/dev/null || echo -e "  ${YELLOW}⚠️ Falha ao atualizar requirements.txt${NC}"
-        "$INSTALL_DIR/venv/bin/pip" install -e "$INSTALL_DIR" --no-deps --quiet 2>/dev/null || echo -e "  ${YELLOW}⚠️ Falha ao atualizar pacote local${NC}"
+        # G4F (opcional) separado: uma falha dele não impede o resto.
+        REQ_CORE="$(mktemp)"
+        grep -vE '^[[:space:]]*(g4f|curl_cffi)([<>=!~ ]|$)' "$INSTALL_DIR/requirements.txt" > "$REQ_CORE"
+        "$INSTALL_DIR/venv/bin/pip" install -r "$REQ_CORE" --upgrade --quiet || \
+            echo -e "  ${RED}❌ Falha ao atualizar as dependências do Metis (veja as mensagens do pip acima).${NC}"
+        rm -f "$REQ_CORE"
+        "$INSTALL_DIR/venv/bin/pip" install --upgrade "g4f>=0.3.0" "curl_cffi>=0.7.0" --quiet || \
+            echo -e "  ${YELLOW}⚠️ G4F (opcional) não atualizado; os outros provedores funcionam normalmente.${NC}"
+        "$INSTALL_DIR/venv/bin/pip" install -e "$INSTALL_DIR" --no-deps --quiet || echo -e "  ${YELLOW}⚠️ Falha ao atualizar pacote local${NC}"
     fi
 
     # Garante acesso ao bus da sessão do usuário mesmo via SSH
@@ -397,57 +404,60 @@ except Exception:
     update_terminal_integration() {
         local kitty_conf="$HOME/.config/kitty/kitty.conf"
         
-        # Kitty é obrigatório para Metis
+        # Sem Kitty só o Ctrl+Shift+E fica de fora; o resto da atualização segue
+        # (antes o "return 1" parava o update inteiro por causa do set -e).
         if ! command -v kitty &>/dev/null; then
-            echo -e "${RED}  ❌ Kitty não encontrado. Instale o Kitty primeiro.${NC}"
-            return 1
-        fi
+            echo -e "${YELLOW}  ⚠️ Kitty não encontrado: o Ctrl+Shift+E (Metis Screen) fica desligado.${NC}"
+        else
         
-        mkdir -p "$HOME/.config/kitty"
-        touch "$kitty_conf"
-        local zsh_path
-        zsh_path="$(which zsh 2>/dev/null || command -v zsh || echo "/usr/bin/zsh")"
-        # Shell do Kitty: só define se a pessoa não escolheu um
-        if ! grep -Eq "^[[:space:]]*shell[[:space:]]" "$kitty_conf"; then
+            mkdir -p "$HOME/.config/kitty"
+            touch "$kitty_conf"
+            local zsh_path
+            zsh_path="$(which zsh 2>/dev/null || command -v zsh || echo "/usr/bin/zsh")"
+            # Shell do Kitty: só define se a pessoa não escolheu um
+            if ! command -v zsh &>/dev/null; then
+                echo -e "${YELLOW}  ⚠️ ZSH não encontrado: o Kitty continua com o shell atual.${NC}"
+            elif ! grep -Eq "^[[:space:]]*shell[[:space:]]" "$kitty_conf"; then
+                echo "" >> "$kitty_conf"
+                echo "# Shell do Kitty com o Metis" >> "$kitty_conf"
+                echo "shell $zsh_path" >> "$kitty_conf"
+            elif ! grep -Eq "^[[:space:]]*shell[[:space:]].*zsh" "$kitty_conf"; then
+                echo -e "${YELLOW}  ⚠️ Seu Kitty usa outro shell (linha 'shell' em $kitty_conf). Mantido; os atalhos do Metis no Kitty precisam do zsh.${NC}"
+            fi
+
+            if ! grep -Eq "^[[:space:]]*copy_on_select[[:space:]]" "$kitty_conf"; then
+                echo "" >> "$kitty_conf"
+                echo "# Copia automaticamente o texto selecionado com o mouse" >> "$kitty_conf"
+                echo "copy_on_select yes" >> "$kitty_conf"
+            fi
+
+            sed -i "/^[[:space:]]*clear_selection_on_clipboard_loss/d" "$kitty_conf" 2>/dev/null || true
+
+            # Tira só o que o próprio Metis escreveu antes (evita duplicatas a cada
+            # execução); listen_on/allow_remote_control da pessoa ficam.
+            sed -i "/^allow_remote_control yes\$/d; /^listen_on unix:\/tmp\/mykitty\$/d" "$kitty_conf" 2>/dev/null || true
+
+            sed -i "/.*metis-screen.*/d" "$kitty_conf" 2>/dev/null || true
+            sed -i "/.*screen_launcher\.zsh.*/d" "$kitty_conf" 2>/dev/null || true
+            sed -i "/.*explain_screen\.zsh.*/d" "$kitty_conf" 2>/dev/null || true
+            sed -i "/# --- \[ Metis Explain Screen.*/d" "$kitty_conf" 2>/dev/null || true
+
+            local tem_listen=0 tem_remote=0
+            grep -Eq "^[[:space:]]*listen_on[[:space:]]" "$kitty_conf" && tem_listen=1
+            grep -Eq "^[[:space:]]*allow_remote_control[[:space:]]" "$kitty_conf" && tem_remote=1
+            if grep -Eq "^[[:space:]]*allow_remote_control[[:space:]]+(no|n|false)[[:space:]]*$" "$kitty_conf"; then
+                echo -e "${YELLOW}  ⚠️ 'allow_remote_control no' no seu kitty.conf: o Ctrl+Shift+E do Metis precisa dele ligado.${NC}"
+            fi
+
             echo "" >> "$kitty_conf"
-            echo "# Shell do Kitty com o Metis" >> "$kitty_conf"
-            echo "shell $zsh_path" >> "$kitty_conf"
-        elif ! grep -Eq "^[[:space:]]*shell[[:space:]].*zsh" "$kitty_conf"; then
-            echo -e "${YELLOW}  ⚠️ Seu Kitty usa outro shell (linha 'shell' em $kitty_conf). Mantido; os atalhos do Metis no Kitty precisam do zsh.${NC}"
+            echo "# --- [ Metis Explain Screen (Ctrl + Shift + E) - Go Nativo ] ---" >> "$kitty_conf"
+            [ "$tem_remote" -eq 1 ] || echo "allow_remote_control yes" >> "$kitty_conf"
+            [ "$tem_listen" -eq 1 ] || echo "listen_on unix:/tmp/mykitty" >> "$kitty_conf"
+            # @text é um placeholder válido do pipe do kitty; @screen_scrollback não
+            # existe e era descartado sem erro pelo parser. Caminho absoluto evita
+            # cair num binário antigo em /usr/local/bin via PATH.
+            echo "map ctrl+shift+e pipe @text none $INSTALL_DIR/bin/metis-screen" >> "$kitty_conf"
         fi
-
-        if ! grep -Eq "^[[:space:]]*copy_on_select[[:space:]]" "$kitty_conf"; then
-            echo "" >> "$kitty_conf"
-            echo "# Copia automaticamente o texto selecionado com o mouse" >> "$kitty_conf"
-            echo "copy_on_select yes" >> "$kitty_conf"
-        fi
-
-        sed -i "/^[[:space:]]*clear_selection_on_clipboard_loss/d" "$kitty_conf" 2>/dev/null || true
-
-        # Tira só o que o próprio Metis escreveu antes (evita duplicatas a cada
-        # execução); listen_on/allow_remote_control da pessoa ficam.
-        sed -i "/^allow_remote_control yes\$/d; /^listen_on unix:\/tmp\/mykitty\$/d" "$kitty_conf" 2>/dev/null || true
-
-        sed -i "/.*metis-screen.*/d" "$kitty_conf" 2>/dev/null || true
-        sed -i "/.*screen_launcher\.zsh.*/d" "$kitty_conf" 2>/dev/null || true
-        sed -i "/.*explain_screen\.zsh.*/d" "$kitty_conf" 2>/dev/null || true
-        sed -i "/# --- \[ Metis Explain Screen.*/d" "$kitty_conf" 2>/dev/null || true
-
-        local tem_listen=0 tem_remote=0
-        grep -Eq "^[[:space:]]*listen_on[[:space:]]" "$kitty_conf" && tem_listen=1
-        grep -Eq "^[[:space:]]*allow_remote_control[[:space:]]" "$kitty_conf" && tem_remote=1
-        if grep -Eq "^[[:space:]]*allow_remote_control[[:space:]]+(no|n|false)[[:space:]]*$" "$kitty_conf"; then
-            echo -e "${YELLOW}  ⚠️ 'allow_remote_control no' no seu kitty.conf: o Ctrl+Shift+E do Metis precisa dele ligado.${NC}"
-        fi
-
-        echo "" >> "$kitty_conf"
-        echo "# --- [ Metis Explain Screen (Ctrl + Shift + E) - Go Nativo ] ---" >> "$kitty_conf"
-        [ "$tem_remote" -eq 1 ] || echo "allow_remote_control yes" >> "$kitty_conf"
-        [ "$tem_listen" -eq 1 ] || echo "listen_on unix:/tmp/mykitty" >> "$kitty_conf"
-        # @text é um placeholder válido do pipe do kitty; @screen_scrollback não
-        # existe e era descartado sem erro pelo parser. Caminho absoluto evita
-        # cair num binário antigo em /usr/local/bin via PATH.
-        echo "map ctrl+shift+e pipe @text none $INSTALL_DIR/bin/metis-screen" >> "$kitty_conf"
 
         # Reescreve o bloco do ~/.zshrc: o de versões antigas fazia "exec bash"
         # fora do Kitty, tirando o zsh de quem já o usava.

@@ -245,20 +245,29 @@ python3 -m venv "$INSTALL_DIR/venv"
 "$INSTALL_DIR/venv/bin/pip" install --upgrade pip --quiet
 
 echo -e "  ${GRAY}Instalando dependências (Core, Terminal e GUI PyQt6)...${NC}"
-"$INSTALL_DIR/venv/bin/pip" install -r "$INSTALL_DIR/requirements.txt" --quiet 2>/dev/null || {
-    echo -e "  ${YELLOW}⚠️ Falha na instalação completa, tentando por etapas...${NC}"
-    "$INSTALL_DIR/venv/bin/pip" install httpx python-dotenv prompt_toolkit fpdf2 pyperclip --quiet || echo -e "  ${YELLOW}⚠️ Falha ao instalar deps core${NC}"
-    "$INSTALL_DIR/venv/bin/pip" install PyQt6 --quiet || echo -e "  ${YELLOW}⚠️ Falha ao instalar PyQt6${NC}"
-    "$INSTALL_DIR/venv/bin/pip" install g4f curl_cffi --quiet 2>/dev/null || echo -e "  ${YELLOW}⚠️ Falha ao instalar g4f/curl_cffi${NC}"
-}
-"$INSTALL_DIR/venv/bin/pip" install -e "$INSTALL_DIR" --no-deps --quiet 2>/dev/null || echo -e "  ${YELLOW}⚠️ Falha ao instalar pacote local${NC}"
+# O G4F (provedor gratuito opcional) é o pacote que mais falha ao instalar:
+# vai separado, para que uma falha dele não deixe o resto sem instalar.
+# Os erros do pip ficam visíveis.
+REQ_CORE="$(mktemp)"
+grep -vE '^[[:space:]]*(g4f|curl_cffi)([<>=!~ ]|$)' "$INSTALL_DIR/requirements.txt" > "$REQ_CORE"
+"$INSTALL_DIR/venv/bin/pip" install -r "$REQ_CORE" --quiet || \
+    echo -e "  ${RED}❌ Falha ao instalar dependências do Metis (veja as mensagens do pip acima).${NC}"
+rm -f "$REQ_CORE"
+"$INSTALL_DIR/venv/bin/pip" install "g4f>=0.3.0" "curl_cffi>=0.7.0" --quiet || \
+    echo -e "  ${YELLOW}⚠️ G4F (opcional) não instalado; os outros provedores funcionam normalmente.${NC}"
+"$INSTALL_DIR/venv/bin/pip" install -e "$INSTALL_DIR" --no-deps --quiet || echo -e "  ${YELLOW}⚠️ Falha ao instalar pacote local${NC}"
+
+if ! "$INSTALL_DIR/venv/bin/python" -c "import httpx, dotenv, psutil, numpy, ddgs, PIL, websockets, openpyxl" 2>/dev/null; then
+    echo -e "  ${RED}❌ Algumas bibliotecas do Metis não foram instaladas; o app pode não abrir.${NC}"
+    echo -e "     ${GRAY}Tente: $INSTALL_DIR/venv/bin/pip install -r $INSTALL_DIR/requirements.txt${NC}"
+fi
 
 # Verificação do suporte gráfico PyQt6
 if "$INSTALL_DIR/venv/bin/python" -c "import PyQt6.QtWidgets" &>/dev/null; then
     echo -e "${GREEN}  ✅ Dependências Python e motor gráfico PyQt6 validados com sucesso.${NC}"
 else
     echo -e "${YELLOW}  ⚠️ PyQt6 não pôde ser validado imediatamente.${NC}"
-    echo -e "${GRAY}      O modo Terminal funcionará 100%. Se a GUI não abrir, verifique pacotes libgl/libxcb.${NC}"
+    echo -e "${GRAY}      Se a janela do Metis não abrir, verifique os pacotes libgl/libxcb do sistema.${NC}"
 fi
 
 # 5. Inicializar configurações zeradas (sem expor chaves ou modelos)
@@ -607,17 +616,14 @@ KITTY_ENABLED=0
 configure_kitty_terminal() {
     local kitty_conf="$HOME/.config/kitty/kitty.conf"
 
-    # Kitty é obrigatório - instalado em install_system_deps
-    echo -e "${GOLD}✨ Configurando Terminal Kitty + ZSH (obrigatório para Metis)...${NC}"
-    
-    # Verifica se Kitty e ZSH estão disponíveis
+    echo -e "${GOLD}✨ Configurando o Terminal Kitty...${NC}"
+
+    # Sem Kitty o resto do Metis funciona; só o Ctrl+Shift+E (leitura da tela)
+    # depende dele. Antes o instalador saía com erro aqui, depois de copiar
+    # tudo e antes de ligar o Metis no ~/.bashrc/~/.zshrc.
     if ! command -v kitty &>/dev/null; then
-        echo -e "${RED}  ❌ Kitty não encontrado após instalação. Abortando.${NC}"
-        exit 1
-    fi
-    if ! command -v zsh &>/dev/null; then
-        echo -e "${RED}  ❌ ZSH não encontrado após instalação. Abortando.${NC}"
-        exit 1
+        echo -e "${YELLOW}  ⚠️ Kitty não encontrado: o Ctrl+Shift+E (Metis Screen) fica desligado. Instale o Kitty e rode o instalador de novo para ativá-lo.${NC}"
+        return 0
     fi
 
     KITTY_ENABLED=1
@@ -628,8 +634,10 @@ configure_kitty_terminal() {
         local zsh_path
         zsh_path="$(which zsh 2>/dev/null || command -v zsh || echo "/usr/bin/zsh")"
 
-        # Shell do Kitty: só define se a pessoa não escolheu um
-        if ! grep -Eq "^[[:space:]]*shell[[:space:]]" "$kitty_conf"; then
+        # Shell do Kitty: só define se a pessoa não escolheu um (e se o zsh existe)
+        if ! command -v zsh &>/dev/null; then
+            echo -e "${YELLOW}  ⚠️ ZSH não encontrado: o Kitty continua com o shell atual.${NC}"
+        elif ! grep -Eq "^[[:space:]]*shell[[:space:]]" "$kitty_conf"; then
             echo "" >> "$kitty_conf"
             echo "# Shell do Kitty com o Metis" >> "$kitty_conf"
             echo "shell $zsh_path" >> "$kitty_conf"
@@ -684,8 +692,8 @@ configure_kitty_terminal
 # 7. Integrar aos shells (BASH e ZSH condicional ao Kitty)
 echo -e "\n${CYAN}⚡ [6/6] Configurando integração de terminal...${NC}"
 
-# A. Integração no ~/.zshrc (SOMENTE se Kitty estiver configurado com ZSH)
-if [ "$KITTY_ENABLED" -eq 1 ]; then
+# A. Integração no ~/.zshrc (se o zsh estiver instalado; com ou sem Kitty)
+if command -v zsh &>/dev/null; then
     ZSHRC="$HOME/.zshrc"
     touch "$ZSHRC"
     sed -i '/# >>> METIS SUITE >>>/,/# <<< METIS SUITE <<</d' "$ZSHRC" 2>/dev/null || true
@@ -695,17 +703,12 @@ if [ "$KITTY_ENABLED" -eq 1 ]; then
 [[ -f "$INSTALL_DIR/zsh/loader.zsh" ]] && source "$INSTALL_DIR/zsh/loader.zsh"
 # <<< METIS SUITE <<<
 ZSHRC_EOF
-    echo -e "${GREEN}  ✅ Integração do ZSH vinculada ao ~/.zshrc (para o Kitty).${NC}"
-else
-    # Remove qualquer integração residual do Metis no ~/.zshrc se Kitty não foi escolhido
-    if [ -f "$HOME/.zshrc" ]; then
-        sed -i '/# >>> METIS SUITE >>>/,/# <<< METIS SUITE <<</d' "$HOME/.zshrc" 2>/dev/null || true
-        sed -i '/metis\/zsh\/loader\.zsh/d' "$HOME/.zshrc" 2>/dev/null || true
-    fi
+    echo -e "${GREEN}  ✅ Integração do ZSH configurada no ~/.zshrc.${NC}"
 fi
 
 # B. Integração no ~/.bashrc (UNIVERSAL para terminais do sistema)
 BASHRC="$HOME/.bashrc"
+touch "$BASHRC"
 if [ -f "$BASHRC" ]; then
     sed -i '/# >>> METIS SUITE >>>/,/# <<< METIS SUITE <<</d' "$BASHRC" 2>/dev/null || true
     sed -i '/# --- \[ Metis AI Suite \] ---/,/alias ai-sync=/d' "$BASHRC" 2>/dev/null || true
@@ -745,7 +748,9 @@ echo -e "\n${GOLD_BRIGHT}${BOLD}╭───────────────
 echo -e "${GOLD_BRIGHT}${BOLD}│       🎉 INSTALAÇÃO DO METIS AI SUITE CONCLUÍDA COM SUCESSO!                    │${NC}"
 echo -e "${BORDER}├─────────────────────────────────────────────────────────────────────────────────┤${NC}"
 echo -e "${BORDER}│${NC}  ${GOLD}${BOLD}Atalhos do Terminal:${NC}"
-echo -e "${BORDER}│${NC}    ${CYAN}[Ctrl + Shift + E]${NC}  Explain Screen no Kitty (captura scrollback completa)"
+if [ "$KITTY_ENABLED" -eq 1 ]; then
+    echo -e "${BORDER}│${NC}    ${CYAN}[Ctrl + Shift + E]${NC}  Explain Screen no Kitty (captura scrollback completa)"
+fi
 echo -e "${BORDER}│${NC}    ${CYAN}[Ctrl + G]${NC}          Escolher provedor e modelo de IA (menu FZF)"
 echo -e "${BORDER}│${NC}    ${CYAN}[Alt + H]${NC}           Histórico de prompts de IA"
 echo -e "${BORDER}│${NC}"
