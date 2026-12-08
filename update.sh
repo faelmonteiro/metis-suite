@@ -25,20 +25,10 @@ SOURCE_DIR=""
 migrate_legacy_config() {
     local config_dir="$1"
     
-    # Corrige modelos legados
-    if [ -f "$config_dir/config_models.json" ]; then
-        sed -i 's|qwen/qwen3.8-27b|llama-3.3-70b-versatile|g' "$config_dir/config_models.json"
-    fi
-
-    # Garante ENABLE_COMMAND_TOOL habilitado
-    if [ -f "$config_dir/.env" ]; then
-        if grep -q 'ENABLE_COMMAND_TOOL="0"' "$config_dir/.env"; then
-            sed -i 's/ENABLE_COMMAND_TOOL="0"/ENABLE_COMMAND_TOOL="1"/g' "$config_dir/.env"
-        elif grep -q 'ENABLE_COMMAND_TOOL=0' "$config_dir/.env"; then
-            sed -i 's/ENABLE_COMMAND_TOOL=0/ENABLE_COMMAND_TOOL=1/g' "$config_dir/.env"
-        elif ! grep -q 'ENABLE_COMMAND_TOOL' "$config_dir/.env"; then
-            echo "ENABLE_COMMAND_TOOL=1" >> "$config_dir/.env"
-        fi
+    # Não mexe nos modelos escolhidos pelo usuário. ENABLE_COMMAND_TOOL só é
+    # acrescentado se faltar: quem desligou de propósito continua desligado.
+    if [ -f "$config_dir/.env" ] && ! grep -q 'ENABLE_COMMAND_TOOL' "$config_dir/.env"; then
+        echo "ENABLE_COMMAND_TOOL=1" >> "$config_dir/.env"
     fi
 }
 
@@ -131,14 +121,23 @@ install_metis_screen() {
         chmod +x "$install_dir/bin/metis-screen"
         mkdir -p "$bin_dir"
         ln -sf "$install_dir/bin/metis-screen" "$bin_dir/metis-screen"
-        ln -sf "$install_dir/bin/metis-screen" "$bin_dir/explain"
-        ln -sf "$install_dir/bin/metis-screen" "$bin_dir/screen"
-        if [ -w "/usr/local/bin" ]; then
-            ln -sf "$install_dir/bin/metis-screen" "/usr/local/bin/metis-screen"
-            ln -sf "$install_dir/bin/metis-screen" "/usr/local/bin/explain"
-            ln -sf "$install_dir/bin/metis-screen" "/usr/local/bin/screen"
-        fi
+        # Versões antigas criavam também "screen" e "explain" (o "screen"
+        # escondia o GNU screen) e cópias em /usr/local/bin: remove as nossas.
+        local alvo
+        for alvo in "$bin_dir/explain" "$bin_dir/screen" /usr/local/bin/explain /usr/local/bin/screen /usr/local/bin/metis-screen; do
+            if [ -L "$alvo" ] && [[ "$(readlink "$alvo")" == "$install_dir/"* ]]; then
+                rm -f "$alvo" 2>/dev/null || true
+            fi
+        done
         echo -e "${GREEN}  ✅ Metis Screen (Go nativo) atualizado em $bin_dir/metis-screen.${NC}"
+        if [ "$(uname -m)" = "x86_64" ]; then
+            local faltam
+            faltam="$(ldd "$install_dir/bin/metis-screen" 2>&1 | grep 'not found' | sed 's/^[[:space:]]*//' | head -3)"
+            if [ -n "$faltam" ]; then
+                echo -e "${YELLOW}  ⚠️ O Metis Screen não vai abrir neste sistema; falta:${NC}"
+                printf '      %s\n' "$faltam"
+            fi
+        fi
         return 0
     fi
     return 1
@@ -328,7 +327,8 @@ run_c('dconf reset -f /org/cinnamon/desktop/keybindings/custom-keybindings/custo
             python3 -c "
 import configparser, os
 p = os.path.expanduser('~/.config/kglobalshortcutsrc')
-cfg = configparser.ConfigParser(interpolation=None)
+cfg = configparser.ConfigParser(interpolation=None, strict=False)
+cfg.optionxform = str  # o KDE diferencia maiúsculas: sem isso o arquivo voltava em minúsculas
 try:
     cfg.read(p, encoding='utf-8')
     modified = False
@@ -338,7 +338,7 @@ try:
             modified = True
     if modified:
         with open(p, 'w', encoding='utf-8') as f:
-            cfg.write(f)
+            cfg.write(f, space_around_delimiters=False)
 except Exception:
     pass
 " 2>/dev/null || true
@@ -348,10 +348,13 @@ except Exception:
 
         # 4. XFCE
         if command -v xfconf-query &>/dev/null; then
-            xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/<Super>r" -r 2>/dev/null || true
-            xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/<Super>z" -r 2>/dev/null || true
-            xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/<Super>v" -r 2>/dev/null || true
-            xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/<Primary><Alt>v" -r 2>/dev/null || true
+            # Só remove o atalho se ele chamar o Metis (Super+R etc. podem ser do usuário).
+            for xf_key in "<Super>r" "<Super>z" "<Super>v" "<Primary><Alt>v"; do
+                xf_val="$(xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/$xf_key" 2>/dev/null || true)"
+                if [[ "$xf_val" == *metis* || "$xf_val" == *screenai* ]]; then
+                    xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/$xf_key" -r 2>/dev/null || true
+                fi
+            done
         fi
 
         # 5. MATE Desktop
@@ -371,22 +374,13 @@ except Exception:
         fi
 
         # 6. Window Managers (Hyprland / Sway / i3)
-        if [ -f "$HOME/.config/hypr/hyprland.conf" ]; then
-            sed -i '/[Mm]etis/d' "$HOME/.config/hypr/hyprland.conf" 2>/dev/null || true
-            sed -i '/screenai/d' "$HOME/.config/hypr/hyprland.conf" 2>/dev/null || true
-        fi
-
-        if [ -f "$HOME/.config/sway/config" ]; then
-            sed -i '/metis gui/d' "$HOME/.config/sway/config" 2>/dev/null || true
-            sed -i '/metis vision/d' "$HOME/.config/sway/config" 2>/dev/null || true
-            sed -i '/screenai/d' "$HOME/.config/sway/config" 2>/dev/null || true
-        fi
-
-        if [ -f "$HOME/.config/i3/config" ]; then
-            sed -i '/metis gui/d' "$HOME/.config/i3/config" 2>/dev/null || true
-            sed -i '/metis vision/d' "$HOME/.config/i3/config" 2>/dev/null || true
-            sed -i '/screenai/d' "$HOME/.config/i3/config" 2>/dev/null || true
-        fi
+        # Só linhas de atalho (bind/bindsym) que chamam o Metis; antes qualquer
+        # linha com a palavra "metis" era apagada, inclusive regras do usuário.
+        local wm_conf
+        for wm_conf in "$HOME/.config/hypr/hyprland.conf" "$HOME/.config/sway/config" "$HOME/.config/i3/config"; do
+            [ -f "$wm_conf" ] || continue
+            sed -i -E '/^[[:space:]]*(bind[a-z]*[[:space:]]*=|bindsym|bindcode).*(metis[[:space:]]+(gui|vision)|metis-vision|screenai|\.local\/share\/metis\/)/d' "$wm_conf" 2>/dev/null || true
+        done
 
         # 7. xbindkeys
         if [ -f "$HOME/.xbindkeysrc" ]; then
@@ -413,12 +407,13 @@ except Exception:
         touch "$kitty_conf"
         local zsh_path
         zsh_path="$(which zsh 2>/dev/null || command -v zsh || echo "/usr/bin/zsh")"
+        # Shell do Kitty: só define se a pessoa não escolheu um
         if ! grep -Eq "^[[:space:]]*shell[[:space:]]" "$kitty_conf"; then
             echo "" >> "$kitty_conf"
-            echo "# Shell padrão do Kitty com Metis" >> "$kitty_conf"
+            echo "# Shell do Kitty com o Metis" >> "$kitty_conf"
             echo "shell $zsh_path" >> "$kitty_conf"
-        else
-            sed -i "s|^[[:space:]]*shell[[:space:]].*|shell $zsh_path|g" "$kitty_conf" 2>/dev/null || true
+        elif ! grep -Eq "^[[:space:]]*shell[[:space:]].*zsh" "$kitty_conf"; then
+            echo -e "${YELLOW}  ⚠️ Seu Kitty usa outro shell (linha 'shell' em $kitty_conf). Mantido; os atalhos do Metis no Kitty precisam do zsh.${NC}"
         fi
 
         if ! grep -Eq "^[[:space:]]*copy_on_select[[:space:]]" "$kitty_conf"; then
@@ -429,40 +424,49 @@ except Exception:
 
         sed -i "/^[[:space:]]*clear_selection_on_clipboard_loss/d" "$kitty_conf" 2>/dev/null || true
 
-        # Remove TODAS as ocorrências em vez de normalizar em lugar: normalizar
-        # deixava as linhas antigas e o bloco abaixo anexava mais uma cópia,
-        # acumulando duplicatas a cada execução do update.
-        sed -i "/^[[:space:]]*listen_on[[:space:]]/d" "$kitty_conf" 2>/dev/null || true
-        sed -i "/^[[:space:]]*allow_remote_control[[:space:]]/d" "$kitty_conf" 2>/dev/null || true
+        # Tira só o que o próprio Metis escreveu antes (evita duplicatas a cada
+        # execução); listen_on/allow_remote_control da pessoa ficam.
+        sed -i "/^allow_remote_control yes\$/d; /^listen_on unix:\/tmp\/mykitty\$/d" "$kitty_conf" 2>/dev/null || true
 
         sed -i "/.*metis-screen.*/d" "$kitty_conf" 2>/dev/null || true
         sed -i "/.*screen_launcher\.zsh.*/d" "$kitty_conf" 2>/dev/null || true
         sed -i "/.*explain_screen\.zsh.*/d" "$kitty_conf" 2>/dev/null || true
         sed -i "/# --- \[ Metis Explain Screen.*/d" "$kitty_conf" 2>/dev/null || true
 
+        local tem_listen=0 tem_remote=0
+        grep -Eq "^[[:space:]]*listen_on[[:space:]]" "$kitty_conf" && tem_listen=1
+        grep -Eq "^[[:space:]]*allow_remote_control[[:space:]]" "$kitty_conf" && tem_remote=1
+        if grep -Eq "^[[:space:]]*allow_remote_control[[:space:]]+(no|n|false)[[:space:]]*$" "$kitty_conf"; then
+            echo -e "${YELLOW}  ⚠️ 'allow_remote_control no' no seu kitty.conf: o Ctrl+Shift+E do Metis precisa dele ligado.${NC}"
+        fi
+
         echo "" >> "$kitty_conf"
         echo "# --- [ Metis Explain Screen (Ctrl + Shift + E) - Go Nativo ] ---" >> "$kitty_conf"
-        echo "allow_remote_control yes" >> "$kitty_conf"
-        echo "listen_on unix:/tmp/mykitty" >> "$kitty_conf"
+        [ "$tem_remote" -eq 1 ] || echo "allow_remote_control yes" >> "$kitty_conf"
+        [ "$tem_listen" -eq 1 ] || echo "listen_on unix:/tmp/mykitty" >> "$kitty_conf"
         # @text é um placeholder válido do pipe do kitty; @screen_scrollback não
         # existe e era descartado sem erro pelo parser. Caminho absoluto evita
         # cair num binário antigo em /usr/local/bin via PATH.
         echo "map ctrl+shift+e pipe @text none $INSTALL_DIR/bin/metis-screen" >> "$kitty_conf"
 
-        # Garante loader no ~/.zshrc para o Kitty
-        if [ -f "$HOME/.zshrc" ] && ! grep -Fq "metis/zsh/loader.zsh" "$HOME/.zshrc"; then
-            echo "" >> "$HOME/.zshrc"
-            echo "# >>> METIS SUITE >>>" >> "$HOME/.zshrc"
-            echo "[[ -f \"$INSTALL_DIR/zsh/loader.zsh\" ]] && source \"$INSTALL_DIR/zsh/loader.zsh\"" >> "$HOME/.zshrc"
-            echo "# <<< METIS SUITE <<<" >> "$HOME/.zshrc"
+        # Reescreve o bloco do ~/.zshrc: o de versões antigas fazia "exec bash"
+        # fora do Kitty, tirando o zsh de quem já o usava.
+        if [ -f "$HOME/.zshrc" ]; then
+            sed -i '/# >>> METIS SUITE >>>/,/# <<< METIS SUITE <<</d' "$HOME/.zshrc" 2>/dev/null || true
+            sed -i '/metis\/zsh\/loader\.zsh/d' "$HOME/.zshrc" 2>/dev/null || true
+            {
+                echo ""
+                echo "# >>> METIS SUITE >>>"
+                echo "[[ -f \"$INSTALL_DIR/zsh/loader.zsh\" ]] && source \"$INSTALL_DIR/zsh/loader.zsh\""
+                echo "# <<< METIS SUITE <<<"
+            } >> "$HOME/.zshrc"
         fi
 
         # Garante integração no ~/.bashrc
         local bashrc="$HOME/.bashrc"
         if [ -f "$bashrc" ]; then
+            # Só o bloco marcado do próprio Metis; linhas da pessoa ficam.
             sed -i '/# >>> METIS ZSH AUTO-LAUNCH >>>/,/# <<< METIS ZSH AUTO-LAUNCH <<</d' "$bashrc" 2>/dev/null || true
-            sed -i '/^[[:space:]]*exec[[:space:]]\+zsh/d' "$bashrc" 2>/dev/null || true
-            sed -i '/^[[:space:]]*\[\[.*exec zsh.*\]\]/d' "$bashrc" 2>/dev/null || true
             if ! grep -Fq "metis/bash/loader.bash" "$bashrc"; then
                 echo "" >> "$bashrc"
                 echo "# >>> METIS SUITE >>>" >> "$bashrc"
@@ -471,16 +475,8 @@ except Exception:
             fi
         fi
 
-        # Restaura shell de login se estiver como ZSH
-        local cur_login
-        cur_login="$(getent passwd "$USER" 2>/dev/null | cut -d: -f7 || echo "$SHELL")"
-        if [[ "$cur_login" == *"zsh"* ]]; then
-            local bash_sys
-            bash_sys="$(which bash 2>/dev/null || command -v bash || echo "/bin/bash")"
-            if [ -x "$bash_sys" ]; then
-                sudo -n chsh -s "$bash_sys" "$USER" 2>/dev/null || timeout 3 chsh -s "$bash_sys" "$USER" 2>/dev/null || true
-            fi
-        fi
+        # O shell padrão da pessoa não é alterado (versões antigas trocavam
+        # zsh por bash com chsh).
     }
 
     update_terminal_integration
@@ -497,5 +493,5 @@ fi
 
 echo -e "\n${GREEN}${BOLD}✅ Metis AI Suite atualizado com sucesso!${NC}"
 echo -e "  ${CYAN}[Ctrl + Shift + E]${NC} Explain Screen no Kitty (captura scrollback)"
-echo -e "  ${CYAN}[Ctrl + G]${NC} Menu FZF • ${CYAN}[Alt + H]${NC} Histórico • ${CYAN}[metis gui]${NC} GUI • ${CYAN}[metis vision]${NC} Visão"
+echo -e "  ${CYAN}[Ctrl + G]${NC} Provedor e modelo de IA • ${CYAN}[Alt + H]${NC} Histórico • ${CYAN}[metis gui]${NC} GUI • ${CYAN}[metis vision]${NC} Visão"
 echo -e "\nℹ️  Suas configurações em ~/.config/metis/ foram mantidas intactas.\n"

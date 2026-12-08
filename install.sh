@@ -50,10 +50,29 @@ trap cleanup_installer EXIT INT TERM
 if [ ! -d "$SCRIPT_DIR/app" ] || [ ! -f "$SCRIPT_DIR/requirements.txt" ]; then
     echo -e "📡 ${CYAN}Execução direta detectada. Baixando arquivos do Metis AI Suite...${NC}"
     INSTALL_REPO_TMP="$(mktemp -d)/metis-suite-src"
-    git clone --depth 1 "https://github.com/faelmonteiro/metis-suite.git" "$INSTALL_REPO_TMP" --quiet || {
-        echo -e "${RED}❌ Falha ao clonar repositório. Verifique sua conexão com a internet.${NC}"
+    # O git só é instalado mais adiante, junto das dependências: sem ele, baixa
+    # o mesmo conteúdo como .tar.gz.
+    METIS_TARBALL="https://github.com/faelmonteiro/metis-suite/archive/refs/heads/main.tar.gz"
+    if command -v git &>/dev/null; then
+        git clone --depth 1 "https://github.com/faelmonteiro/metis-suite.git" "$INSTALL_REPO_TMP" --quiet || {
+            echo -e "${RED}❌ Falha ao clonar repositório. Verifique sua conexão com a internet.${NC}"
+            exit 1
+        }
+    elif command -v curl &>/dev/null || command -v wget &>/dev/null; then
+        mkdir -p "$INSTALL_REPO_TMP"
+        if command -v curl &>/dev/null; then
+            curl -fsSL "$METIS_TARBALL" | tar -xz -C "$INSTALL_REPO_TMP" --strip-components=1
+        else
+            wget -qO- "$METIS_TARBALL" | tar -xz -C "$INSTALL_REPO_TMP" --strip-components=1
+        fi
+        [ -f "$INSTALL_REPO_TMP/install.sh" ] || {
+            echo -e "${RED}❌ Falha ao baixar o Metis. Verifique sua conexão com a internet.${NC}"
+            exit 1
+        }
+    else
+        echo -e "${RED}❌ É preciso ter git, curl ou wget para baixar o Metis.${NC}"
         exit 1
-    }
+    fi
     SCRIPT_DIR="$INSTALL_REPO_TMP"
     CLEANUP_INSTALL_TMP=1
 fi
@@ -114,6 +133,10 @@ install_system_deps() {
             break
         fi
     done
+    # Bibliotecas que o metis-screen (binário) precisa para abrir a janela
+    if ! { ldconfig -p 2>/dev/null || /sbin/ldconfig -p 2>/dev/null; } | grep -q "libwebkit2gtk-4.1.so.0"; then
+        deps_ok=0
+    fi
     if [ $deps_ok -eq 1 ] && python3 -c "import venv" &>/dev/null && command -v kitty &>/dev/null && command -v zsh &>/dev/null; then
         echo -e "${GREEN}  ✅ Todas as dependências essenciais (incluindo Kitty e ZSH) já estão presentes.${NC}"
         return 0
@@ -122,7 +145,9 @@ install_system_deps() {
     if command -v apt-get &>/dev/null; then
         echo -e "  ${CYAN_SOFT}📦 Distribuição baseada em Debian/Ubuntu/Linux Mint detectada (APT).${NC}"
         echo -e "  ${GRAY}Instalando ferramentas essenciais de terminal e Python...${NC}"
-        sudo apt-get update -qq
+        # Um repositório de terceiros quebrado faz o update falhar; não é motivo
+        # para abortar, os pacotes do Ubuntu/Debian continuam disponíveis.
+        sudo apt-get update -qq || echo -e "${YELLOW}  ⚠️ 'apt-get update' terminou com erro (algum repositório extra?). Seguindo com a lista atual.${NC}"
         sudo apt-get install -y python3 python3-venv python3-pip curl git jq xclip fontconfig || {
             echo -e "${RED}  ❌ Falha ao instalar pacotes essenciais. Verifique sua conexão e tente novamente.${NC}"
             exit 1
@@ -135,26 +160,36 @@ install_system_deps() {
                    libxcb-cursor0 libxcb-xinerama0 libxcb-icccm4 libxcb-image0 \
                    libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 \
                    libxcb-sync1 libxcb-xfixes0 libxcb-xkb1 2>/dev/null || true
+        # Janela do metis-screen (WebKitGTK 4.1 + GTK3). Separado: se não existir
+        # nesta versão da distro, não derruba os pacotes acima.
+        sudo apt-get install -y -qq libwebkit2gtk-4.1-0 libgtk-3-0 2>/dev/null || \
+            echo -e "${YELLOW}  ⚠️ WebKitGTK 4.1 não encontrado nos repositórios: o Metis Screen (Ctrl+Shift+E) pode não abrir.${NC}"
         echo -e "${GREEN}  ✅ Dependências do sistema instaladas com sucesso (Kitty + ZSH incluídos).${NC}"
     elif command -v dnf &>/dev/null; then
         echo -e "  ${CYAN_SOFT}📦 Distribuição baseada em Fedora/RedHat detectada (DNF).${NC}"
         sudo dnf install -y python3 python3-pip kitty zsh fzf curl git jq wl-clipboard xclip fontconfig mesa-libGL mesa-libEGL libxkbcommon-x11 xcb-util-cursor
+        sudo dnf install -y webkit2gtk4.1 gtk3 || echo -e "${YELLOW}  ⚠️ WebKitGTK 4.1 não instalado: o Metis Screen pode não abrir.${NC}"
         echo -e "${GREEN}  ✅ Dependências instaladas com sucesso.${NC}"
     elif command -v pacman &>/dev/null; then
         echo -e "  ${CYAN_SOFT}📦 Distribuição baseada em Arch Linux detectada (Pacman).${NC}"
-        sudo pacman -Sy --noconfirm python python-pip kitty zsh fzf curl git jq wl-clipboard xclip fontconfig libglvnd libxkbcommon-x11 xcb-util-cursor
+        # -S --needed, nunca -Sy: sincronizar o banco sem atualizar o sistema é
+        # "atualização parcial", que o Arch não suporta e pode quebrar pacotes.
+        sudo pacman -S --needed --noconfirm python python-pip kitty zsh fzf curl git jq wl-clipboard xclip fontconfig libglvnd libxkbcommon-x11 xcb-util-cursor webkit2gtk-4.1 gtk3
         echo -e "${GREEN}  ✅ Dependências instaladas com sucesso.${NC}"
     elif command -v zypper &>/dev/null; then
         echo -e "  ${CYAN_SOFT}📦 Distribuição openSUSE detectada (Zypper).${NC}"
         sudo zypper install -y python3 python3-pip kitty zsh fzf curl git jq wl-clipboard xclip fontconfig libglvnd libxkbcommon-x11-0 libxcb-cursor0
+        sudo zypper install -y libwebkit2gtk-4_1-0 libgtk-3-0 || echo -e "${YELLOW}  ⚠️ WebKitGTK 4.1 não instalado: o Metis Screen pode não abrir.${NC}"
         echo -e "${GREEN}  ✅ Dependências instaladas com sucesso.${NC}"
     elif command -v xbps-install &>/dev/null; then
         echo -e "  ${CYAN_SOFT}📦 Distribuição Void Linux detectada (XBPS).${NC}"
         sudo xbps-install -Sy python3 python3-pip kitty zsh fzf curl git jq wl-clipboard xclip fontconfig
+        sudo xbps-install -y libwebkit2gtk41 gtk+3 || echo -e "${YELLOW}  ⚠️ WebKitGTK 4.1 não instalado: o Metis Screen pode não abrir.${NC}"
         echo -e "${GREEN}  ✅ Dependências instaladas com sucesso.${NC}"
     elif command -v apk &>/dev/null; then
         echo -e "  ${CYAN_SOFT}📦 Distribuição Alpine Linux detectada (APK).${NC}"
         sudo apk add python3 py3-pip kitty zsh fzf curl git jq wl-clipboard xclip fontconfig
+        sudo apk add webkit2gtk-4.1 gtk+3.0 || echo -e "${YELLOW}  ⚠️ WebKitGTK 4.1 não instalado: o Metis Screen pode não abrir.${NC}"
         echo -e "${GREEN}  ✅ Dependências instaladas com sucesso.${NC}"
     else
         echo -e "${RED}  ❌ Gerenciador de pacotes não identificado automaticamente.${NC}"
@@ -252,20 +287,10 @@ fi
 migrate_legacy_config() {
     local config_dir="$1"
     
-    # Corrige modelos legados
-    if [ -f "$config_dir/config_models.json" ]; then
-        sed -i 's|qwen/qwen3.8-27b|llama-3.3-70b-versatile|g' "$config_dir/config_models.json"
-    fi
-
-    # Garante ENABLE_COMMAND_TOOL habilitado
-    if [ -f "$config_dir/.env" ]; then
-        if grep -q 'ENABLE_COMMAND_TOOL="0"' "$config_dir/.env"; then
-            sed -i 's/ENABLE_COMMAND_TOOL="0"/ENABLE_COMMAND_TOOL="1"/g' "$config_dir/.env"
-        elif grep -q 'ENABLE_COMMAND_TOOL=0' "$config_dir/.env"; then
-            sed -i 's/ENABLE_COMMAND_TOOL=0/ENABLE_COMMAND_TOOL=1/g' "$config_dir/.env"
-        elif ! grep -q 'ENABLE_COMMAND_TOOL' "$config_dir/.env"; then
-            echo "ENABLE_COMMAND_TOOL=1" >> "$config_dir/.env"
-        fi
+    # Não mexe nos modelos escolhidos pelo usuário. ENABLE_COMMAND_TOOL só é
+    # acrescentado se faltar: quem desligou de propósito continua desligado.
+    if [ -f "$config_dir/.env" ] && ! grep -q 'ENABLE_COMMAND_TOOL' "$config_dir/.env"; then
+        echo "ENABLE_COMMAND_TOOL=1" >> "$config_dir/.env"
     fi
 }
 
@@ -310,14 +335,25 @@ install_metis_screen() {
     if [ -f "$install_dir/bin/metis-screen" ]; then
         chmod +x "$install_dir/bin/metis-screen"
         ln -sf "$install_dir/bin/metis-screen" "$bin_dir/metis-screen"
-        ln -sf "$install_dir/bin/metis-screen" "$bin_dir/explain"
-        ln -sf "$install_dir/bin/metis-screen" "$bin_dir/screen"
-        if [ -w "/usr/local/bin" ]; then
-            ln -sf "$install_dir/bin/metis-screen" "/usr/local/bin/metis-screen"
-            ln -sf "$install_dir/bin/metis-screen" "/usr/local/bin/explain"
-            ln -sf "$install_dir/bin/metis-screen" "/usr/local/bin/screen"
-        fi
+        # Versões antigas criavam também "screen" e "explain" (o "screen"
+        # escondia o GNU screen) e cópias em /usr/local/bin: remove as nossas.
+        local alvo
+        for alvo in "$bin_dir/explain" "$bin_dir/screen" /usr/local/bin/explain /usr/local/bin/screen /usr/local/bin/metis-screen; do
+            if [ -L "$alvo" ] && [[ "$(readlink "$alvo")" == "$install_dir/"* ]]; then
+                rm -f "$alvo" 2>/dev/null || true
+            fi
+        done
         echo -e "${GREEN}  ✅ Metis Screen (Go nativo) instalado em $bin_dir/metis-screen.${NC}"
+        if [ "$(uname -m)" != "x86_64" ]; then
+            echo -e "${YELLOW}  ⚠️ O Metis Screen incluído é para PCs x86_64; neste ($(uname -m)) ele não abre.${NC}"
+        else
+            local faltam
+            faltam="$(ldd "$install_dir/bin/metis-screen" 2>&1 | grep 'not found' | sed 's/^[[:space:]]*//' | head -3)"
+            if [ -n "$faltam" ]; then
+                echo -e "${YELLOW}  ⚠️ O Metis Screen não vai abrir neste sistema; falta:${NC}"
+                printf '      %s\n' "$faltam"
+            fi
+        fi
         return 0
     fi
     return 1
@@ -498,7 +534,8 @@ run_c('dconf reset -f /org/cinnamon/desktop/keybindings/custom-keybindings/custo
         python3 -c "
 import configparser, os
 p = os.path.expanduser('~/.config/kglobalshortcutsrc')
-cfg = configparser.ConfigParser(interpolation=None)
+cfg = configparser.ConfigParser(interpolation=None, strict=False)
+cfg.optionxform = str  # o KDE diferencia maiúsculas: sem isso o arquivo voltava em minúsculas
 try:
     cfg.read(p, encoding='utf-8')
     modified = False
@@ -508,7 +545,7 @@ try:
             modified = True
     if modified:
         with open(p, 'w', encoding='utf-8') as f:
-            cfg.write(f)
+            cfg.write(f, space_around_delimiters=False)
 except Exception:
     pass
 " 2>/dev/null || true
@@ -518,10 +555,13 @@ except Exception:
 
     # 4. XFCE
     if command -v xfconf-query &>/dev/null; then
-        xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/<Super>r" -r 2>/dev/null || true
-        xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/<Super>z" -r 2>/dev/null || true
-        xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/<Super>v" -r 2>/dev/null || true
-        xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/<Primary><Alt>v" -r 2>/dev/null || true
+        # Só remove o atalho se ele chamar o Metis (Super+R etc. podem ser do usuário).
+        for xf_key in "<Super>r" "<Super>z" "<Super>v" "<Primary><Alt>v"; do
+            xf_val="$(xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/$xf_key" 2>/dev/null || true)"
+            if [[ "$xf_val" == *metis* || "$xf_val" == *screenai* ]]; then
+                xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/$xf_key" -r 2>/dev/null || true
+            fi
+        done
     fi
 
     # 5. MATE Desktop
@@ -541,22 +581,13 @@ except Exception:
     fi
 
     # 6. Window Managers (Hyprland / Sway / i3)
-    if [ -f "$HOME/.config/hypr/hyprland.conf" ]; then
-        sed -i '/[Mm]etis/d' "$HOME/.config/hypr/hyprland.conf" 2>/dev/null || true
-        sed -i '/screenai/d' "$HOME/.config/hypr/hyprland.conf" 2>/dev/null || true
-    fi
-
-    if [ -f "$HOME/.config/sway/config" ]; then
-        sed -i '/metis gui/d' "$HOME/.config/sway/config" 2>/dev/null || true
-        sed -i '/metis vision/d' "$HOME/.config/sway/config" 2>/dev/null || true
-        sed -i '/screenai/d' "$HOME/.config/sway/config" 2>/dev/null || true
-    fi
-
-    if [ -f "$HOME/.config/i3/config" ]; then
-        sed -i '/metis gui/d' "$HOME/.config/i3/config" 2>/dev/null || true
-        sed -i '/metis vision/d' "$HOME/.config/i3/config" 2>/dev/null || true
-        sed -i '/screenai/d' "$HOME/.config/i3/config" 2>/dev/null || true
-    fi
+    # Só linhas de atalho (bind/bindsym) que chamam o Metis; antes qualquer
+    # linha com a palavra "metis" era apagada, inclusive regras do usuário.
+    local wm_conf
+    for wm_conf in "$HOME/.config/hypr/hyprland.conf" "$HOME/.config/sway/config" "$HOME/.config/i3/config"; do
+        [ -f "$wm_conf" ] || continue
+        sed -i -E '/^[[:space:]]*(bind[a-z]*[[:space:]]*=|bindsym|bindcode).*(metis[[:space:]]+(gui|vision)|metis-vision|screenai|\.local\/share\/metis\/)/d' "$wm_conf" 2>/dev/null || true
+    done
 
     # 7. xbindkeys
     if [ -f "$HOME/.xbindkeysrc" ]; then
@@ -597,13 +628,13 @@ configure_kitty_terminal() {
         local zsh_path
         zsh_path="$(which zsh 2>/dev/null || command -v zsh || echo "/usr/bin/zsh")"
 
-        # Configura o shell do Kitty para abrir diretamente no ZSH
+        # Shell do Kitty: só define se a pessoa não escolheu um
         if ! grep -Eq "^[[:space:]]*shell[[:space:]]" "$kitty_conf"; then
             echo "" >> "$kitty_conf"
-            echo "# Shell padrão do Kitty com Metis (apenas no Kitty; terminais comuns usam Bash)" >> "$kitty_conf"
+            echo "# Shell do Kitty com o Metis" >> "$kitty_conf"
             echo "shell $zsh_path" >> "$kitty_conf"
-        else
-            sed -i "s|^[[:space:]]*shell[[:space:]].*|shell $zsh_path|g" "$kitty_conf" 2>/dev/null || true
+        elif ! grep -Eq "^[[:space:]]*shell[[:space:]].*zsh" "$kitty_conf"; then
+            echo -e "${YELLOW}  ⚠️ Seu Kitty usa outro shell (linha 'shell' em $kitty_conf). Mantido; os atalhos do Metis no Kitty precisam do zsh.${NC}"
         fi
 
         # Habilita cópia automática ao selecionar com o mouse no Kitty
@@ -616,22 +647,25 @@ configure_kitty_terminal() {
         # Higieniza configurações obsoletas ou inválidas no kitty.conf
         sed -i "/^[[:space:]]*clear_selection_on_clipboard_loss/d" "$kitty_conf" 2>/dev/null || true
 
-        # Remove TODAS as ocorrências de listen_on/allow_remote_control em vez de
-        # normalizar em lugar. Sem isto, cada execução do instalador deixava as
-        # linhas antigas intactas e anexava mais uma cópia no fim, acumulando
-        # duplicatas a cada update.
-        sed -i "/^[[:space:]]*listen_on[[:space:]]/d" "$kitty_conf" 2>/dev/null || true
-        sed -i "/^[[:space:]]*allow_remote_control[[:space:]]/d" "$kitty_conf" 2>/dev/null || true
-
+        # Tira só o que o próprio Metis escreveu antes (evita duplicatas a cada
+        # execução); listen_on/allow_remote_control da pessoa ficam.
+        sed -i "/^allow_remote_control yes\$/d; /^listen_on unix:\/tmp\/mykitty\$/d" "$kitty_conf" 2>/dev/null || true
         sed -i "/.*metis-screen.*/d" "$kitty_conf" 2>/dev/null || true
         sed -i "/.*screen_launcher\.zsh.*/d" "$kitty_conf" 2>/dev/null || true
         sed -i "/.*explain_screen\.zsh.*/d" "$kitty_conf" 2>/dev/null || true
         sed -i "/# --- \[ Metis Explain Screen.*/d" "$kitty_conf" 2>/dev/null || true
 
+        local tem_listen=0 tem_remote=0
+        grep -Eq "^[[:space:]]*listen_on[[:space:]]" "$kitty_conf" && tem_listen=1
+        grep -Eq "^[[:space:]]*allow_remote_control[[:space:]]" "$kitty_conf" && tem_remote=1
+        if grep -Eq "^[[:space:]]*allow_remote_control[[:space:]]+(no|n|false)[[:space:]]*$" "$kitty_conf"; then
+            echo -e "${YELLOW}  ⚠️ 'allow_remote_control no' no seu kitty.conf: o Ctrl+Shift+E do Metis precisa dele ligado.${NC}"
+        fi
+
         echo "" >> "$kitty_conf"
         echo "# --- [ Metis Explain Screen (Ctrl + Shift + E) - Go Nativo ] ---" >> "$kitty_conf"
-        echo "allow_remote_control yes" >> "$kitty_conf"
-        echo "listen_on unix:/tmp/mykitty" >> "$kitty_conf"
+        [ "$tem_remote" -eq 1 ] || echo "allow_remote_control yes" >> "$kitty_conf"
+        [ "$tem_listen" -eq 1 ] || echo "listen_on unix:/tmp/mykitty" >> "$kitty_conf"
         # @text é um placeholder válido do pipe do kitty. O antigo
         # @screen_scrollback não existe em nenhuma versão do kitty: o parser
         # o ignora em silêncio, então o item lido nunca era o esperado.
@@ -658,10 +692,6 @@ if [ "$KITTY_ENABLED" -eq 1 ]; then
     cat << ZSHRC_EOF >> "$ZSHRC"
 
 # >>> METIS SUITE >>>
-# Se executado em terminal comum (fora do Kitty), redireciona imediatamente para o Bash
-if [[ -z "\$KITTY_PID" && -z "\$KITTY_WINDOW_ID" && "\$TERM" != *"kitty"* && -o interactive ]]; then
-    exec bash
-fi
 [[ -f "$INSTALL_DIR/zsh/loader.zsh" ]] && source "$INSTALL_DIR/zsh/loader.zsh"
 # <<< METIS SUITE <<<
 ZSHRC_EOF
@@ -677,7 +707,6 @@ fi
 # B. Integração no ~/.bashrc (UNIVERSAL para terminais do sistema)
 BASHRC="$HOME/.bashrc"
 if [ -f "$BASHRC" ]; then
-    sed -i '/export PATH=".*\.local\/bin:\$PATH"/d' "$BASHRC" 2>/dev/null || true
     sed -i '/# >>> METIS SUITE >>>/,/# <<< METIS SUITE <<</d' "$BASHRC" 2>/dev/null || true
     sed -i '/# --- \[ Metis AI Suite \] ---/,/alias ai-sync=/d' "$BASHRC" 2>/dev/null || true
 
@@ -689,31 +718,12 @@ if [ -f "$BASHRC" ]; then
     echo -e "${GREEN}  ✅ Integração do Bash (Alt+E, Ctrl+G, Alt+H, metis) configurada no ~/.bashrc${NC}"
 fi
 
-# C. Isolamento Total de Shell: Garante que NENHUM terminal comum execute ZSH
-# 1. Remove qualquer auto-launch de ZSH no ~/.bashrc
+# C. Remove o auto-launch antigo do próprio Metis (bloco marcado). O shell
+# padrão da pessoa e as linhas dela no ~/.bashrc não são tocados.
 if [ -f "$BASHRC" ]; then
     sed -i '/# >>> METIS ZSH AUTO-LAUNCH >>>/,/# <<< METIS ZSH AUTO-LAUNCH <<</d' "$BASHRC" 2>/dev/null || true
-    sed -i '/^[[:space:]]*exec[[:space:]]\+zsh/d' "$BASHRC" 2>/dev/null || true
-    sed -i '/^[[:space:]]*\[\[.*exec zsh.*\]\]/d' "$BASHRC" 2>/dev/null || true
 fi
-
-# 2. Restaura o shell de login do usuário para Bash se tiver sido alterado para ZSH
-CURRENT_LOGIN_SHELL="$(getent passwd "$USER" 2>/dev/null | cut -d: -f7 || echo "$SHELL")"
-if [[ "$CURRENT_LOGIN_SHELL" == *"zsh"* ]]; then
-    BASH_SYS_PATH="$(which bash 2>/dev/null || command -v bash || echo "/bin/bash")"
-    if [ -x "$BASH_SYS_PATH" ]; then
-        sudo -n chsh -s "$BASH_SYS_PATH" "$USER" 2>/dev/null || timeout 5 chsh -s "$BASH_SYS_PATH" "$USER" 2>/dev/null || true
-        echo -e "${GREEN}  ✅ Shell padrão do usuário configurado para o Bash (${BASH_SYS_PATH}).${NC}"
-    fi
-fi
-
-CURRENT_SHELL="$(basename "${CURRENT_LOGIN_SHELL:-$SHELL}")"
-if [ "$KITTY_ENABLED" -eq 1 ]; then
-    echo -e "${GREEN}  ✅ O ZSH foi vinculado exclusivamente ao terminal Kitty (~/.config/kitty/kitty.conf).${NC}"
-    echo -e "${GRAY}  ℹ️  Seus outros terminais permanecem 100% livres no Bash padrão.${NC}"
-else
-    echo -e "${GRAY}  ℹ️  Terminais do sistema operando 100% em Bash puro (sem ZSH).${NC}"
-fi
+echo -e "${GRAY}  ℹ️  Seu shell padrão não foi alterado.${NC}"
 
 # Verificação de status de serviços
 echo -e "\n${BORDER}╭─ Status de Serviços ────────────────────────────────────────────────────────────╮${NC}"
@@ -723,10 +733,10 @@ else
     echo -e "${BORDER}│${NC}  ${GRAY}○${NC} Ollama Local:        ${GRAY}Não detectado (opcional para modelos locais)${NC}"
 fi
 
-if command -v docker &>/dev/null; then
-    echo -e "${BORDER}│${NC}  ${GREEN}●${NC} Docker / SearXNG:    ${GREEN}Detectado e pronto${NC}"
+if curl -fs -m 2 -o /dev/null "http://127.0.0.1:8080" 2>/dev/null; then
+    echo -e "${BORDER}│${NC}  ${GREEN}●${NC} SearXNG:             ${GREEN}Detectado em 127.0.0.1:8080${NC}"
 else
-    echo -e "${BORDER}│${NC}  ${GRAY}○${NC} Docker / SearXNG:    ${GRAY}Não detectado (opcional para busca web)${NC}"
+    echo -e "${BORDER}│${NC}  ${GRAY}○${NC} SearXNG:             ${GRAY}Não detectado (opcional; sem ele a busca usa o DuckDuckGo)${NC}"
 fi
 echo -e "${BORDER}╰─────────────────────────────────────────────────────────────────────────────────╯${NC}"
 
@@ -734,9 +744,9 @@ echo -e "${BORDER}╰───────────────────�
 echo -e "\n${GOLD_BRIGHT}${BOLD}╭─────────────────────────────────────────────────────────────────────────────────╮${NC}"
 echo -e "${GOLD_BRIGHT}${BOLD}│       🎉 INSTALAÇÃO DO METIS AI SUITE CONCLUÍDA COM SUCESSO!                    │${NC}"
 echo -e "${BORDER}├─────────────────────────────────────────────────────────────────────────────────┤${NC}"
-echo -e "${BORDER}│${NC}  ${GOLD}${BOLD}Atalhos do Terminal (Kitty obrigatório):${NC}"
+echo -e "${BORDER}│${NC}  ${GOLD}${BOLD}Atalhos do Terminal:${NC}"
 echo -e "${BORDER}│${NC}    ${CYAN}[Ctrl + Shift + E]${NC}  Explain Screen no Kitty (captura scrollback completa)"
-echo -e "${BORDER}│${NC}    ${CYAN}[Ctrl + G]${NC}          Menu interativo FZF (Perguntas, notas e modelos)"
+echo -e "${BORDER}│${NC}    ${CYAN}[Ctrl + G]${NC}          Escolher provedor e modelo de IA (menu FZF)"
 echo -e "${BORDER}│${NC}    ${CYAN}[Alt + H]${NC}           Histórico de prompts de IA"
 echo -e "${BORDER}│${NC}"
 echo -e "${BORDER}│${NC}  ${GOLD}${BOLD}Comandos Disponíveis:${NC}"

@@ -49,18 +49,16 @@ if [ -f "$BASHRC" ]; then
     sed -i '/# >>> METIS ZSH AUTO-LAUNCH >>>/,/# <<< METIS ZSH AUTO-LAUNCH <<</d' "$BASHRC"
     sed -i '/# --- \[ Metis AI Suite \] ---/d' "$BASHRC"
     sed -i '\|'"$INSTALL_DIR"'|d' "$BASHRC"
-    sed -i '/export PATH=".*\.local\/bin:\$PATH"/d' "$BASHRC" 2>/dev/null || true
     echo -e "${GREEN}✅ Linhas do Metis removidas do $BASHRC.${NC}"
 fi
 
 # 1.2 Remover integração do Kitty se presente
 KITTY_CONF="$HOME/.config/kitty/kitty.conf"
-if [ -f "$KITTY_CONF" ] && grep -Fq "explain_screen.zsh" "$KITTY_CONF"; then
-    echo -e "${YELLOW}🧹 Removendo atalho do explain_screen em $KITTY_CONF...${NC}"
+if [ -f "$KITTY_CONF" ] && grep -Eq "metis-screen|explain_screen\.zsh|Metis Explain Screen" "$KITTY_CONF"; then
+    echo -e "${YELLOW}🧹 Removendo o atalho Ctrl+Shift+E do Metis em $KITTY_CONF...${NC}"
     cp "$KITTY_CONF" "${KITTY_CONF}.metis_backup" 2>/dev/null || true
-    sed -i '/# --- \[ Metis Explain Screen (Ctrl + Shift + E) \] ---/d' "$KITTY_CONF"
-    sed -i '/explain_screen\.zsh/d' "$KITTY_CONF"
-    echo -e "${GREEN}✅ Atalho do explain_screen removido do Kitty.${NC}"
+    sed -i '/# --- \[ Metis Explain Screen/d; /metis-screen/d; /explain_screen\.zsh/d' "$KITTY_CONF"
+    echo -e "${GREEN}✅ Atalho do Metis removido do Kitty (shell e controle remoto ficaram como estão).${NC}"
 fi
 
 
@@ -135,7 +133,8 @@ if [ -f "$HOME/.config/kglobalshortcutsrc" ]; then
     python3 -c "
 import configparser, os
 p = os.path.expanduser('~/.config/kglobalshortcutsrc')
-cfg = configparser.ConfigParser(interpolation=None)
+cfg = configparser.ConfigParser(interpolation=None, strict=False)
+cfg.optionxform = str  # o KDE diferencia maiúsculas: sem isso o arquivo voltava em minúsculas
 try:
     cfg.read(p, encoding='utf-8')
     modified = False
@@ -145,7 +144,7 @@ try:
             modified = True
     if modified:
         with open(p, 'w', encoding='utf-8') as f:
-            cfg.write(f)
+            cfg.write(f, space_around_delimiters=False)
 except Exception:
     pass
 " 2>/dev/null || true
@@ -153,29 +152,56 @@ fi
 
 # XFCE
 if command -v xfconf-query &>/dev/null; then
-    xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/<Super>r" -r 2>/dev/null || true
-    xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/<Super>z" -r 2>/dev/null || true
-    xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/<Super>v" -r 2>/dev/null || true
-    xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/<Primary><Alt>v" -r 2>/dev/null || true
+    # Só remove o atalho se ele chamar o Metis (Super+R etc. podem ser do usuário).
+    for xf_key in "<Super>r" "<Super>z" "<Super>v" "<Primary><Alt>v"; do
+        xf_val="$(xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/$xf_key" 2>/dev/null || true)"
+        if [[ "$xf_val" == *metis* || "$xf_val" == *screenai* ]]; then
+            xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/$xf_key" -r 2>/dev/null || true
+        fi
+    done
 fi
 
 # Window Managers
-[ -f "$HOME/.config/hypr/hyprland.conf" ] && sed -i '/[Mm]etis/d; /screenai/d' "$HOME/.config/hypr/hyprland.conf" 2>/dev/null || true
-[ -f "$HOME/.config/sway/config" ] && sed -i '/[Mm]etis/d; /screenai/d' "$HOME/.config/sway/config" 2>/dev/null || true
-[ -f "$HOME/.config/i3/config" ] && sed -i '/[Mm]etis/d; /screenai/d' "$HOME/.config/i3/config" 2>/dev/null || true
+# Só linhas de atalho (bind/bindsym) que chamam o Metis; nada de apagar
+# qualquer linha que contenha a palavra "metis".
+for wm_conf in "$HOME/.config/hypr/hyprland.conf" "$HOME/.config/sway/config" "$HOME/.config/i3/config"; do
+    [ -f "$wm_conf" ] || continue
+    sed -i -E '/^[[:space:]]*(bind[a-z]*[[:space:]]*=|bindsym|bindcode).*(metis[[:space:]]+(gui|vision)|metis-vision|screenai|\.local\/share\/metis\/)/d' "$wm_conf" 2>/dev/null || true
+done
 [ -f "$HOME/.xbindkeysrc" ] && sed -i '/# --- \[ Metis AI Suite \] ---/,/metis vision/d; /metis gui/d; /metis vision/d' "$HOME/.xbindkeysrc" 2>/dev/null || true
 
-# 2. Remover arquivos da aplicação e venv
+# 2. Remover arquivos da aplicação e venv. O histórico de conversas fica em
+# $INSTALL_DIR/historico: só é apagado se a pessoa confirmar.
 if [ -d "$INSTALL_DIR" ]; then
+    MANTER_HISTORICO=0
+    if [ -d "$INSTALL_DIR/historico" ] && [ -n "$(ls -A "$INSTALL_DIR/historico" 2>/dev/null)" ]; then
+        read -p "❓ Apagar também o histórico de conversas em $INSTALL_DIR/historico? (s/N): " resp_hist
+        case "$resp_hist" in
+            [sS][iI][mM]|[sS]) ;;
+            *) MANTER_HISTORICO=1 ;;
+        esac
+    fi
     echo -e "${YELLOW}📂 Removendo arquivos de $INSTALL_DIR...${NC}"
-    rm -rf "$INSTALL_DIR"
-    echo -e "${GREEN}✅ Diretório de instalação removido.${NC}"
+    if [ "$MANTER_HISTORICO" -eq 1 ]; then
+        find "$INSTALL_DIR" -mindepth 1 -maxdepth 1 ! -name historico -exec rm -rf {} +
+        echo -e "${GREEN}✅ Programa removido; histórico mantido em $INSTALL_DIR/historico.${NC}"
+    else
+        rm -rf "$INSTALL_DIR"
+        echo -e "${GREEN}✅ Diretório de instalação removido.${NC}"
+    fi
 fi
 
-# 3. Remover executável do PATH e Desktop Entry
-[ -f "$BIN_FILE" ] && rm -f "$BIN_FILE"
-[ -f "$SCREENAI_BIN" ] && rm -f "$SCREENAI_BIN"
-[ -f "$METIS_VISION_BIN" ] && rm -f "$METIS_VISION_BIN"
+# 3. Remover executáveis do PATH e Desktop Entry. -L: os atalhos apontam para
+# a pasta que acabou de ser apagada, e `[ -f ]` em atalho quebrado é falso.
+for lnk in "$BIN_FILE" "$SCREENAI_BIN" "$METIS_VISION_BIN" "$HOME/.local/bin/metis-screen"; do
+    { [ -L "$lnk" ] || [ -f "$lnk" ]; } && rm -f "$lnk"
+done
+# "explain" e "screen" de versões antigas: só se apontarem para o Metis
+for lnk in "$HOME/.local/bin/explain" "$HOME/.local/bin/screen" /usr/local/bin/explain /usr/local/bin/screen /usr/local/bin/metis-screen; do
+    if [ -L "$lnk" ] && [[ "$(readlink "$lnk")" == "$INSTALL_DIR/"* ]]; then
+        rm -f "$lnk" 2>/dev/null || echo -e "${YELLOW}⚠️ Não consegui remover $lnk (sem permissão).${NC}"
+    fi
+done
 [ -f "$DESKTOP_FILE" ] && rm -f "$DESKTOP_FILE"
 [ -f "$VISION_DESKTOP_FILE" ] && rm -f "$VISION_DESKTOP_FILE"
 
