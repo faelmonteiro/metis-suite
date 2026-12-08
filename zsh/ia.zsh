@@ -15,16 +15,17 @@ if (( ! $+functions[_ai_query] )); then
 fi
 
 ia() {
+  local query="$*"
+  local piped_data=""
+
+  # `ia git` = mensagem de commit com IA (mesmo que `gca`).
   if [[ "$1" == "git" ]]; then
     shift
     git_commit_ai "$@"
     return $?
   fi
 
-  local query="$*"
-  local piped_data=""
-
-  if [[ ! -t 0 ]] && read -t 0; then
+  if [[ ! -t 0 ]]; then
     local pipe_limit="${AI_MAX_PIPE_BYTES:-100000}"
     [[ "$pipe_limit" =~ ^[0-9]+$ ]] || pipe_limit=100000
 
