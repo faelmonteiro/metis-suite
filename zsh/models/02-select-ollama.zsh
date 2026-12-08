@@ -26,7 +26,7 @@ _ai_menu_selecionar_modelo_ollama() {
   while true; do
     _ai_reload_all_envs
 
-    cur_ollama="${OLLAMA_MODEL:-qwen2.5-coder:7b}"
+    cur_ollama="${OLLAMA_MODEL:-llama3.2:3b}"
     installed_models=()
 
     if command -v ollama >/dev/null 2>&1; then
@@ -58,7 +58,8 @@ _ai_menu_selecionar_modelo_ollama() {
 ────────────────────────────────────────
 \033[1;32m⭐ Modelo Ativo:\033[0m \033[1;37m${cur_ollama}\033[0m
 \033[1;33m➕ Para Usar Outro Modelo:\033[0m
-• Digite o nome do modelo no campo de busca e aperte Enter.
+• Digite o nome exato do modelo e aperte \033[1;37mAlt+Enter\033[0m.
+  (Enter escolhe o item destacado da lista, mesmo que o nome seja parecido.)
 • Ou selecione: ✍️ [ Digitar outro modelo Ollama ].
 \033[1;33m💡 Para Escolher / Ativar:\033[0m
 • Navegue até o modelo desejado e aperte ENTER."
@@ -66,8 +67,9 @@ _ai_menu_selecionar_modelo_ollama() {
     typeset -gx AI_FIX_PREV_OLLAMA="$prev_ol"
 
     out="$(printf '%s' "$fzf_entries" |
-      fzf --no-mouse --height=45% --reverse --border \
-        --header="🤖 Modelos Ollama (ENTER = Ativar / Digite o nome do modelo):" \
+      fzf --height=45% --reverse --border \
+        --header="🤖 Modelos Ollama (ENTER = Ativar destacado / ALT+ENTER = Usar o que digitou):" \
+        --bind 'alt-enter:print-query' \
         --prompt="> " \
         --preview='printf "%b\n" "$AI_FIX_PREV_OLLAMA"' \
         --preview-window="right:55%:wrap" \

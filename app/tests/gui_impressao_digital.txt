@@ -27,7 +27,11 @@ QScrollBar||QWidget:qt_scrollarea_vcontainer|PyQt6.QtCore.QRect(0, 0, 100, 30)|F
 QBoxLayout||QWidget:qt_scrollarea_vcontainer|PyQt6.QtCore.QRect()||True||||||
 QWidget||QScrollArea:|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True||||||
 QWidget||QScrollArea:|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True||||||
-QFrame||QWidget:|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True|||||ThemeCard|
+QScrollArea||QWidget:|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True||QScrollArea { background: transparent; }||||
+QWidget|qt_scrollarea_viewport|QScrollArea:|PyQt6.QtCore.QRect(0, 0, 633, 480)|False|True||||||
+QWidget|AppearanceRightContainer|QWidget:qt_scrollarea_viewport|PyQt6.QtCore.QRect(0, 0, 633, 511)|False|True||#AppearanceRightContainer { background: transparent; }||||
+QVBoxLayout||QWidget:AppearanceRightContainer|PyQt6.QtCore.QRect()||True||||||
+QFrame||QWidget:AppearanceRightContainer|PyQt6.QtCore.QRect(0, 0, 636, 117)|False|True|||||ThemeCard|
 QVBoxLayout||QFrame:|PyQt6.QtCore.QRect()||True||||||
 QHBoxLayout||QVBoxLayout:|PyQt6.QtCore.QRect()||True||||||
 QLabel||QFrame:|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True|🪟 EFEITOS DE JANELA & OPACIDADE|color: #f0a85d; background: transparent;||||
@@ -35,7 +39,15 @@ QLabel||QFrame:|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True|Transparência:|co
 QLabel||QFrame:|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True|98%|color: #67e8f9; background: transparent;||||
 QSlider||QFrame:|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True||||||
 QCheckBox||QFrame:|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True|✨ Borda com Brilho Neon (Glow Color)|||||
-QFrame||QWidget:|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True|||||ThemeCard|
+QFrame||QWidget:AppearanceRightContainer|PyQt6.QtCore.QRect(0, 125, 636, 107)|False|True|||||ThemeCard|
+QVBoxLayout||QFrame:|PyQt6.QtCore.QRect()||True||||||
+QHBoxLayout||QVBoxLayout:|PyQt6.QtCore.QRect()||True||||||
+QLabel||QFrame:|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True|🎙️ METIS VOICE (VOZ RÁPIDA)|color: #f0a85d; background: transparent;||||
+QLabel||QFrame:|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True|Opacidade da Metis:|color: #cbd5e1; background: transparent;||||
+QLabel||QFrame:|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True|100%|color: #67e8f9; background: transparent;||||
+QSlider||QFrame:|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True||||||
+QLabel||QFrame:|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True|A janelinha do Super+Shift+V. As legendas continuam legíveis.|color: #94a3b8; background: transparent;||||
+QFrame||QWidget:AppearanceRightContainer|PyQt6.QtCore.QRect(0, 240, 636, 164)|False|True|||||ThemeCard|
 QVBoxLayout||QFrame:|PyQt6.QtCore.QRect()||True||||||
 QHBoxLayout||QVBoxLayout:|PyQt6.QtCore.QRect()||True||||||
 QLabel||QFrame:|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True|🔤 TIPOGRAFIA & FONTES|color: #f0a85d; background: transparent;||||
@@ -60,11 +72,17 @@ QStyledItemDelegate||QListView:|||||||||
 QItemSelectionModel||QListView:|||||||||
 QStyledItemDelegate||QListView:|||||||||
 QItemDelegate||QListView:|||||||||
-QFrame||QWidget:|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True|||||ThemeCard|
+QFrame||QWidget:AppearanceRightContainer|PyQt6.QtCore.QRect(0, 412, 636, 68)|False|True|||||ThemeCard|
 QVBoxLayout||QFrame:|PyQt6.QtCore.QRect()||True||||||
 QLabel||QFrame:|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True|⚡ RECURSOS DO CHAT|color: #f0a85d; background: transparent;||||
 QCheckBox||QFrame:|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True|📋 Botão 'Copiar' em blocos de código|||||
-QPushButton||QWidget:|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True|🔄 Restaurar Padrões Originais||||SecondaryBtn|
+QPushButton||QWidget:AppearanceRightContainer|PyQt6.QtCore.QRect(0, 488, 636, 38)|False|True|🔄 Restaurar Padrões Originais||||SecondaryBtn|
+QWidget|qt_scrollarea_hcontainer|QScrollArea:|PyQt6.QtCore.QRect(0, 0, 100, 30)|False|True||||||
+QScrollBar||QWidget:qt_scrollarea_hcontainer|PyQt6.QtCore.QRect(0, 0, 100, 30)|False|True||||||
+QBoxLayout||QWidget:qt_scrollarea_hcontainer|PyQt6.QtCore.QRect()||True||||||
+QWidget|qt_scrollarea_vcontainer|QScrollArea:|PyQt6.QtCore.QRect(633, 0, 7, 480)|False|True||||||
+QScrollBar||QWidget:qt_scrollarea_vcontainer|PyQt6.QtCore.QRect(0, 0, 21, 480)|False|True||||||
+QBoxLayout||QWidget:qt_scrollarea_vcontainer|PyQt6.QtCore.QRect()||True||||||
 QWidget||QStackedWidget:|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True||||||
 QVBoxLayout||QWidget:|PyQt6.QtCore.QRect()||True||||||
 QHBoxLayout||QVBoxLayout:|PyQt6.QtCore.QRect()||True||||||
@@ -180,7 +198,8 @@ QWidget||QScrollArea:|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True||||||
 QFrame|AttachmentChip|QWidget:|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True||||||
 QHBoxLayout||QFrame:AttachmentChip|PyQt6.QtCore.QRect()||True||||||
 QLabel||QFrame:AttachmentChip|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True|📎 arquivo.py|color: #67e8f9; background: transparent;||||
-QPushButton||QFrame:AttachmentChip|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True|✕ Remover||||ActionChip|
+QLabel||QFrame:AttachmentChip|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True||color: #94a3b8; background: transparent;||||
+QPushButton||QFrame:AttachmentChip|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True|✕ Remover Todos||||ActionChip|
 QPushButton||QWidget:|PyQt6.QtCore.QRect(0, 0, 38, 480)|False|True|📎||Anexar Arquivo, Imagem ou PDF para Análise (/arquivo)||SecondaryBtn|
 SmartPromptTextEdit|PromptInput|QWidget:|PyQt6.QtCore.QRect(0, 0, 640, 38)|False|True||||Digite sua mensagem ou comando... (Shift+Enter para pular linha)||
 QWidget|qt_scrollarea_viewport|SmartPromptTextEdit:PromptInput|PyQt6.QtCore.QRect(11, 7, 618, 24)|False|True||||||
@@ -198,6 +217,7 @@ QTextFrame||QTextDocument:|||||||||
 QWidget||SmartPromptTextEdit:PromptInput|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True||||||
 QWidget||SmartPromptTextEdit:PromptInput|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True||||||
 QPushButton||QWidget:|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True|⏹️ Parar||||DangerBtn|
+QPushButton||QWidget:|PyQt6.QtCore.QRect(0, 0, 38, 480)|False|True|🎤||Conversar por voz (clique direito: modelos de voz)||SecondaryBtn|
 QPushButton||QWidget:|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True|Consultar ↵||||PrimaryBtn|
 QStackedLayout||QStackedWidget:|PyQt6.QtCore.QRect()||True||||||
 QWidget||QStackedWidget:|PyQt6.QtCore.QRect(0, 0, 824, 522)|True|True||||||

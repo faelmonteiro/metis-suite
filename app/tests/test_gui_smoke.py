@@ -185,6 +185,8 @@ METODOS_ESPERADOS = frozenset({
     "_on_error",
     "_on_finished",
     "_on_search_started",
+    "_on_steps_exhausted",
+    "_on_confirm_requested",
     "_on_tool_finished",
     "_on_tool_started",
     "_parar_timers_de_render",
@@ -225,7 +227,7 @@ METODOS_ESPERADOS = frozenset({
     "init_ui", "keyPressEvent", "mover_para_canto_superior_direito",
     "navigate_menu", "navigate_oracles", "on_agent_options_updated",
     "on_apis_updated", "on_font_family_selected", "on_font_size_selected",
-    "on_glow_toggled", "on_opacity_slider_changed", "on_server_restored",
+    "on_glow_toggled", "on_opacity_slider_changed", "on_voice_opacity_changed",
     "on_session_selected", "open_appearance_page", "open_file_dialog",
     "open_oracles_page", "open_sessions_page", "prefill_prompt", "prompt_add_model",
     "prompt_edit_custom_server", "prompt_remove_model", "rebuild_oracle_buttons",
@@ -238,22 +240,49 @@ METODOS_ESPERADOS = frozenset({
     "setup_dashboard_ui", "setup_oracles_ui", "setup_search_ui",
     "setup_sessions_ui",     "show_add_server_dialog", "show_agent_options_dialog", "show_apis_dialog",
     "show_chat_options_menu", "show_custom_server_options_menu",
-    "show_help_dialog", "show_provider_options_menu", "show_restore_server_dialog",
+    "show_help_dialog", "show_provider_options_menu",
     "show_status_dialog", "showEvent", "show_oracle_settings_menu",
     "start_ai_query", "stop_ai_generation", "sync_window_opacity",
     "toggle_or_focus", "process_text_command_or_query",
+    # modo voz (VoiceMixin)
+    "_add_voice_card", "_build_voice_button", "_close_metis_turn",
+    "_on_voice_sentence", "_on_voice_setting", "voice_settings",
+    "_on_voice_error", "_on_voice_finished", "_on_voice_metis",
+    "_on_voice_state", "_on_voice_user", "_show_voice_screen", "toggle_voice_mute",
+    "_voice_session_changed", "choose_voice_model", "show_voice_button_menu",
+    "start_voice_mode", "stop_voice_mode", "toggle_voice_mode",
+    "voice_mode_active", "voice_model", "interrupt_voice",
+    "voice_roles", "ready_voice_roles", "configure_voice_models", "_nome_servidor",
+    "change_voice_models",
+    "_on_voice_level",
+    # voz rapida (Super+Shift+V)
+    "quick_voice", "expand_quick_voice", "_mostrar_janela_principal", "_tela_voz",
+    "_show_quick_voice", "_quick_voice_timeout",
+    # acoes no computador pelo modo voz
+    "_on_voice_action", "_on_voice_confirm_request", "_on_voice_confirm_answer",
+    "_build_voice_card",
+    "_chat_drag_enter",
+    "_chat_drag_move",
+    "_chat_drop",
+    "_on_voice_speech_started",
+    "_sync_attachment_state",
+    "add_attachments",
 })
 
 
 # (classe, argumentos) = assinatura real em gui_app.py. Os dialogs sao
 # construtos sob demanda, entao so o smoke test os exercita.
+#
+# So entram aqui os que tem baseline em `gui_dialogos/`: o registro e a
+# impressao digital da arvore, e um baseline novo exigiria regenerar os
+# demais (a geometria impressa depende da tela de quem roda). O dialogo de
+# continuacao de passos tem teste proprio, em `test_gui_passos_dialogo.py`.
 DIALOGOS = [
     ("ModernApisDialog", lambda w: (w,)),
     ("ModernAgentOptionsDialog", lambda w: (w,)),
     ("CustomServerDialog", lambda w: (w,)),
     ("ModernAddModelDialog", lambda w: ("Groq",)),
     ("ModernRemoveModelDialog", lambda w: ("Groq", None, "modelo-teste")),
-    ("ModernRestoreServerDialog", lambda w: (w,)),
     ("ModernHelpDialog", lambda w: (w,)),
     ("ModernStatusDialog", lambda w: (w.history_manager, w.current_service, w)),
 ]
@@ -512,7 +541,7 @@ class TestGuiSmoke(unittest.TestCase):
         self.assertTrue(g.QSS_STYLE.strip())
 
     def test_dialogs_constroem(self):
-        """Os 8 dialogs, cada um com a assinatura real de gui_app.py."""
+        """Todos os dialogs, cada um com a assinatura real de gui_app.py."""
         import agente.ui.gui_app as g
 
         for nome, montar_args in DIALOGOS:

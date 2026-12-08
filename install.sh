@@ -186,6 +186,12 @@ for d in app zsh bash bin assets; do
     [ -L "$INSTALL_DIR/$d" ] && rm -f "$INSTALL_DIR/$d"
 done
 rm -rf "$INSTALL_DIR/app/vision/assets" 2>/dev/null || true
+# Remove o código da versão anterior antes de copiar: `cp -r` por cima deixava
+# arquivos que saíram da suite, e o fix.zsh/models_menu.zsh carregam todo
+# *.zsh da pasta. Venv, histórico e configurações ficam fora dessas pastas.
+for d in zsh bash app/agente app/vision app/tests; do
+    rm -rf "${INSTALL_DIR:?}/$d" 2>/dev/null || true
+done
 cp -r "$SCRIPT_DIR/app" "$INSTALL_DIR/"
 cp -r "$SCRIPT_DIR/zsh" "$INSTALL_DIR/"
 cp -r "$SCRIPT_DIR/bash" "$INSTALL_DIR/" 2>/dev/null || true
@@ -227,6 +233,11 @@ if [ ! -f "$CONFIG_DIR/config_models.json" ]; then
     echo -e "${GREEN}  📄 Criado:${NC} $CONFIG_DIR/config_models.json ${GRAY}(100% zerado)${NC}"
 else
     echo -e "${GRAY}  ℹ️  Configurações de modelos existentes preservadas.${NC}"
+fi
+
+if [ ! -f "$CONFIG_DIR/comandos_perigosos.conf" ] && [ -f "$SCRIPT_DIR/config/comandos_perigosos.default.conf" ]; then
+    cp "$SCRIPT_DIR/config/comandos_perigosos.default.conf" "$CONFIG_DIR/comandos_perigosos.conf"
+    echo -e "${GREEN}  📄 Criado:${NC} $CONFIG_DIR/comandos_perigosos.conf ${GRAY}(lista de comandos perigosos)${NC}"
 fi
 
 if [ ! -f "$CONFIG_DIR/.env" ]; then

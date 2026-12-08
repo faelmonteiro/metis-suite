@@ -419,6 +419,22 @@ comando_para_executar
         _metis_type_live "$cmd" 0.006
         printf '\033[0m'
 
+        # Nível "bloquear" da lista de comandos perigosos: nunca roda, nem com
+        # confirmação. Vai ao contexto com 126 para a IA não insistir.
+        if (( ${+functions[_ai_is_blocked_cmd]} )) && _ai_is_blocked_cmd "$cmd"; then
+          printf '\033[31m🚫 Comando bloqueado pela lista de comandos perigosos.\033[0m\n'
+
+          current_context="$current_context
+  [Assistente]: $resp
+  <tool_result exit_code=\"126\">
+  Ação '$cmd' BLOQUEADA por segurança: está na lista de comandos perigosos e não pode ser executada. Escolha uma alternativa segura ou finalize.
+  </tool_result>"
+
+          current_context="$(_metis_trim_context "$current_context")"
+          (( step++ ))
+          continue
+        fi
+
         if _metis_precisa_confirmar "$cmd" && ! _metis_confirmar_execucao "$cmd"; then
           printf '\033[31m❌ Ação cancelada pelo usuário.\033[0m\n'
 

@@ -7,6 +7,7 @@ Instancia unica via QLocalSocket, icone e loop de eventos. Vive separado de
 
 from PyQt6.QtWidgets import QApplication
 
+from PyQt6.QtCore import QTimer
 from PyQt6.QtGui import QIcon
 
 import sys
@@ -32,11 +33,13 @@ def main():
     from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 
     socket_name = "metis_oracle_single_instance"
+    # `gui.py --voz` (Super+Shift+V): so a janelinha de voz rapida.
+    voz_rapida = "--voz" in sys.argv[1:]
     socket = QLocalSocket()
     socket.connectToServer(socket_name)
     if socket.waitForConnected(200):
         # Outra instância do Metis já está em execução: envia sinal para alternar/focar e encerra a nova
-        socket.write(b"toggle\n")
+        socket.write(b"voz\n" if voz_rapida else b"toggle\n")
         socket.waitForBytesWritten(500)
         socket.disconnectFromServer()
         sys.exit(0)
@@ -57,19 +60,28 @@ def main():
         client = server.nextPendingConnection()
         if client:
             def handle_read():
+                recado = ""
                 try:
-                    bytes(client.readAll()).decode("utf-8").strip()
+                    recado = bytes(client.readAll()).decode("utf-8").strip()
                 except Exception:
                     pass
                 client.disconnectFromServer()
-                window.toggle_or_focus()
+                if recado == "voz":
+                    window.quick_voice()
+                else:
+                    window.toggle_or_focus()
 
             client.readyRead.connect(handle_read)
 
     server.newConnection.connect(on_new_connection)
     app.aboutToQuit.connect(lambda: QLocalServer.removeServer(socket_name))
 
-    window.show()
+    if voz_rapida:
+        # A janela principal fica oculta; o app segue rodando depois que a
+        # janelinha some, para a proxima chamada abrir na hora.
+        QTimer.singleShot(0, window.quick_voice)
+    else:
+        window.show()
     sys.exit(app.exec())
 if __name__ == "__main__":
     main()

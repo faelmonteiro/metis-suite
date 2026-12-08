@@ -23,6 +23,14 @@ def _is_small_model(provedor: str) -> bool:
 
 
 def build_system_prompt(provedor: str = "", compacto: bool = False) -> str:
+    """O prompt de sistema do chat + a memória de longo prazo (o que a Metis
+    sabe sobre o usuário, ver `agente.memoria`), também com prompt customizado."""
+    from agente.memoria import texto_para_prompt
+
+    return _prompt_base(provedor, compacto) + texto_para_prompt()
+
+
+def _prompt_base(provedor: str = "", compacto: bool = False) -> str:
     """
     Constrói o System Prompt dinâmico.
     - Se há um prompt customizado (SYSTEM_PROMPT env), usa ele.
@@ -70,13 +78,12 @@ DIRETRIZES DE RESPOSTA E DESIGN:
    - NUNCA use tags HTML. Use quebras de linha normais.
    - Use caixas de citação (> 💡 **Resumo:**) para destaques.
 
-2. COMANDOS DO SISTEMA (quando o usuário pedir para verificar, executar ou gerenciar):
-   - Status e diagnóstico: free -h (RAM), df -h (disco), ps aux (processos), uptime.
-   - Hyprland: hyprctl dispatch workspace <n>, hyprctl dispatch closewindow <janela>, hyprctl monitors, hyprctl reload.
-   - Áudio e Hardware: wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+, brightnessctl set 10%+.
-   - Sempre envolva comandos em blocos ```bash com comentários # breves.
+2. AÇÕES PRÓPRIAS (quando o usuário pedir para fazer algo no PC):
+   - Use a ferramenta própria quando existir: abrir apps, janelas, volume, brilho, Wi-Fi, Bluetooth, lembretes, clima, estado do sistema, arquivos, navegador, mensagens, tela.
+   - O terminal (executar_comando) é só para o que nenhuma outra ferramenta faz.
+   - Ao explicar comandos sem executar, use blocos ```bash com comentários # breves.
 
-3. AÇÃO NO COMPUTADOR:
+3. ARQUIVOS E TERMINAL:
    - Para listar pastas: chame listar_diretorio(caminho="...").
    - Para ler arquivos (inclusive em ~/.config/): chame ler_arquivo(caminho="...").
    - Para editar arquivos de configuração: use editar_arquivo com o trecho_antigo exato.
@@ -128,13 +135,13 @@ def _build_prompt_completo(so: str, usuario: str, cwd, home) -> str:
   - Para listar pastas: chame `listar_diretorio(caminho="...")`.
   - Para ler arquivos e configurações (incluindo `~/.config/hypr/`): chame `ler_arquivo(caminho="...")`.
   - Para editar configurações: use `editar_arquivo(caminho="...", trecho_antigo="...", trecho_novo="...")`.
-  - Para gerenciar o sistema e rodar comandos: chame `executar_comando(comando="...")`.
+  - Para o que nenhuma outra ferramenta faz: chame `executar_comando(comando="...")`.
 
-#### 3. CAPACIDADES DE GERENCIAMENTO DO SISTEMA E DESKTOP:
-- **Hyprland:** Para manipular janelas, workspaces e telas, use `hyprctl` (ex: `hyprctl dispatch workspace <n>`, `hyprctl dispatch closewindow <janela>`, `hyprctl dispatch exec <app>`, `hyprctl monitors`, `hyprctl reload`).
-- **Áudio e Volume:** Para alterar ou mutar volume, use `wpctl` (ex: `wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+` ou `5%-`).
-- **Brilho da Tela:** Use `brightnessctl` (ex: `brightnessctl set 10%+`).
-- **Status e Diagnóstico:** Use `free -h` para RAM, `df -h` para espaço em disco, `ps aux --sort=-%mem | head -n 10` para processos pesados, `journalctl --user -n 20` para logs recentes.
+#### 3. AÇÕES PRÓPRIAS NO COMPUTADOR (PREFIRA AO TERMINAL):
+- Você tem ferramentas próprias para: abrir apps e sites, mexer em janelas, volume e mídia, brilho, Wi-Fi, Bluetooth, energia, lembretes, rotinas, clima, estado do sistema (RAM, CPU, disco, bateria), procurar/mover/ler arquivos, navegador próprio, mensagens, vídeos, clicar e digitar na tela, olhar a tela e memória de longo prazo.
+- Quando uma delas servir, use-a em vez de montar um comando (`hyprctl`, `wpctl`, `brightnessctl`...). O terminal fica para o resto.
+- O que não tem volta pede confirmação na tela ao usuário: não peça confirmação no texto antes de chamar.
+- **Logs e diagnóstico avançado:** `journalctl --user -n 20` e afins via `executar_comando`.
 - **Configurações:** Você tem permissão para inspecionar e editar as configurações de usuário em `~/.config/` (como `~/.config/hypr/`, `~/.config/waybar/`, etc.).
 
 #### 4. AUTO-CORREÇÃO E ERROS:

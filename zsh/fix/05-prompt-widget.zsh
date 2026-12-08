@@ -1,7 +1,7 @@
 #!/usr/bin/env zsh
 # =============================================================================
 # fix/05-prompt-widget.zsh
-# Menu interativo principal FZF (Ctrl+G) - Gerenciamento de Modelos de IA.
+# Menu interativo principal FZF (Ctrl+G) - Configuração de Modelos de IA.
 # =============================================================================
 
 inteligencia_prompt() {
@@ -10,30 +10,14 @@ inteligencia_prompt() {
 
   {
     _ai_fix_check_deps || return 0
-    _ai_fix_reload_envs
 
     local -x FZF_DEFAULT_OPTS=""
-    local repo_info="" files_preview="" context=""
-    local zsh_ai_dir="${ZSH_AI_DIR:-$HOME/.local/share/metis/zsh}"
-    [[ ! -d "$zsh_ai_dir" && -d "$HOME/.ZSH/ai" ]] && zsh_ai_dir="$HOME/.ZSH/ai"
     local conf_file="${METIS_CONFIG_DIR:-$HOME/.config/metis}/.fix_ia_selected"
-    [[ ! -f "$conf_file" && -f "$zsh_ai_dir/.fix_ia_selected" ]] && conf_file="$zsh_ai_dir/.fix_ia_selected"
-
-    local busca="" categoria=""
-    local cr=$'\033[0m' cc=$'\033[1;36m' cy=$'\033[1;33m' cg=$'\033[1;32m' cw=$'\033[1;37m' cdim=$'\033[90m'
-    local current_ia_label="" out_principal="" rc=0
-    local busca_principal="" action_principal=""
+    [[ -f "$conf_file" ]] || conf_file="${ZSH_AI_DIR:-$HOME/.local/share/metis/zsh}/.fix_ia_selected"
+    local cr=$'\033[0m' cc=$'\033[1;36m' cy=$'\033[1;33m' cg=$'\033[1;32m'
+    local current_ia_label=""
     local prev_cat_local="" prev_cat_web="" prev_cat_api="" menu_categoria_ia="" rc_cat=0
-    local prev_api_gem="" prev_api_groq="" prev_api_nvd="" prev_api_or="" menu_api="" rc_api=0
-    local current_ia="" use_local=0 use_g4f=0 is_gemini=0 is_groq=0 is_nvidia=0 is_openrouter=0
-    local -a main_parts=() action_parts=()
-
-    if command git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-      repo_info=" | Repo: Git"
-    fi
-
-    files_preview="$(command ls -p 2>/dev/null | grep -v / | head -n 5 | tr '\n' ',' | sed 's/,$//')"
-    context="OS: $(uname -s) | Shell: ZSH | Dir: $(pwd)$repo_info | Arquivos: $files_preview"
+    local menu_api="" rc_api=0
 
     zle -I 2>/dev/null || true
 
@@ -66,12 +50,11 @@ ${cg}⭐ Modelo Ativo:${cr} ${G4F_MODEL:-gpt-4o}
       local -a api_menu_lines=()
       local line_item="" api_lines="" api_names_summary=""
       local -a api_names=()
-      local manage_script="$zsh_ai_dir/manage_models.py"
 
-      if [[ -n "$py_b" && -f "$manage_script" ]]; then
+      if [[ -n "$py_b" ]]; then
         while IFS= read -r line_item; do
           [[ -n "$line_item" ]] && api_menu_lines+=("$line_item")
-        done < <("$py_b" "$manage_script" api_menu 2>/dev/null)
+        done < <("$py_b" "${ZSH_AI_DIR:-$HOME/.local/share/metis/zsh}/manage_models.py" api_menu 2>/dev/null)
       fi
 
       if (( ${#api_menu_lines[@]} > 0 )); then
@@ -85,6 +68,7 @@ ${cg}⭐ Modelo Ativo:${cr} ${G4F_MODEL:-gpt-4o}
           if [[ "$srv_id" == "nvidia" ]]; then nome="NVIDIA"
           elif [[ "$srv_id" == "groq" ]]; then nome="Groq"
           elif [[ "$srv_id" == "openrouter" ]]; then nome="OpenRouter"
+          elif [[ "$srv_id" == "openai" ]]; then nome="OpenAI"
           elif [[ "$srv_id" == "gemini" ]]; then nome="Gemini"
           else nome="${(C)srv_id}"; fi
           api_names+=("$nome")
@@ -94,8 +78,8 @@ ${cg}⭐ Modelo Ativo:${cr} ${G4F_MODEL:-gpt-4o}
       fi
 
       if [[ -z "$api_lines" ]]; then
-        api_lines="🟢 NVIDIA:      ${NVIDIA_MODEL:-moonshotai/kimi-k3}"$'\n'"🚀 Groq:        ${GROQ_MODEL:-openai/gpt-oss-120b}"$'\n'
-        api_names_summary="NVIDIA, Groq"
+        api_lines="Nenhuma API externa configurada no Metis"$'\n'
+        api_names_summary="nenhuma"
       fi
 
       prev_cat_api="
@@ -113,11 +97,10 @@ ${api_lines}• Enter para gerenciar provedores
         printf '🤖 1. IA Local (Ollama: %s)\n🌍 2. IA Web (G4F: %s)\n☁️ 3. APIs Externas (%s)\n🔄 4. Sincronizar com Metis\n↩️  0. Sair\n' \
           "${OLLAMA_MODEL:-llama3.2:3b}" \
           "${G4F_MODEL:-gpt-4o}" \
-          "${api_names_summary:-NVIDIA, Groq, OpenRouter}" |
-        fzf --height=25% --reverse --border --ansi --no-mouse \
+          "${api_names_summary:-nenhuma}" |
+        fzf --height=25% --reverse --border --ansi \
             --header="🏛️  Metis | Provedor Ativo: ${current_ia_label}  (ESC = Sair)" \
             --prompt="❯ " \
-            --query="$busca" \
             --preview='case "{}" in *Local*|*Ollama*) printf "%s\n" "$AI_FIX_PREV_CAT_LOCAL" ;; *Web*|*G4F*) printf "%s\n" "$AI_FIX_PREV_CAT_WEB" ;; *API*|*Externa*) printf "%s\n" "$AI_FIX_PREV_CAT_API" ;; *Sincronizar*) printf "Sincroniza modelos e configurações do Metis para o terminal.\n" ;; *) printf "Sair do menu.\n" ;; esac' \
             --preview-window="right:50%:wrap" \
             --bind 'esc:abort' \
@@ -148,7 +131,7 @@ ${api_lines}• Enter para gerenciar provedores
 
           menu_api="$(
             printf '%s' "$fzf_api_entries" |
-            fzf --height=35% --reverse --border --ansi --no-mouse \
+            fzf --height=35% --reverse --border --ansi \
                 --header="🏛️  Metis | Escolha o Provedor de API:" \
                 --prompt="❯ " \
                 --color='header:italic:blue,prompt:green,pointer:red,marker:yellow'
@@ -161,8 +144,8 @@ ${api_lines}• Enter para gerenciar provedores
 
           if [[ "$menu_api" == *"Sincronizar com Metis"* ]]; then
             clear
-            if [[ -n "$py_b" && -f "$manage_script" ]]; then
-              "$py_b" "$manage_script" sync
+            if [[ -n "$py_b" ]]; then
+              "$py_b" "${ZSH_AI_DIR:-$HOME/.local/share/metis/zsh}/manage_models.py" sync
             fi
             _ai_fix_reload_envs
             printf '\n\033[36mPressione ENTER para continuar...\033[0m'
@@ -182,7 +165,6 @@ ${api_lines}• Enter para gerenciar provedores
 
           if [[ -z "$chosen_prov_id" ]]; then
             case "$menu_api" in
-              *"Gemini"*) chosen_prov_id="Gemini" ;;
               *"Groq"*) chosen_prov_id="Groq" ;;
               *"NVIDIA"*) chosen_prov_id="NVIDIA" ;;
               *"OpenRouter"*) chosen_prov_id="OpenRouter" ;;
@@ -195,8 +177,8 @@ ${api_lines}• Enter para gerenciar provedores
         "🔄 4."*)
           clear
           local py_b="$(_ai_fix_get_python)"
-          if [[ -n "$py_b" && -f "$manage_script" ]]; then
-            "$py_b" "$manage_script" sync
+          if [[ -n "$py_b" ]]; then
+            "$py_b" "${ZSH_AI_DIR:-$HOME/.local/share/metis/zsh}/manage_models.py" sync
           fi
           _ai_fix_reload_envs
           printf '\n\033[36mPressione ENTER para continuar...\033[0m'
@@ -218,7 +200,8 @@ fix() {
   if [[ -n "$WIDGET" ]]; then
     zle inteligencia_prompt
   else
-    inteligencia_prompt
+    print "O comando fix é um widget ZLE. Use Ctrl+G no terminal." >&2
+    return 1
   fi
 }
 

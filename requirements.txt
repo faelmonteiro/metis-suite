@@ -6,12 +6,18 @@ rich>=13.0.0,<14.0.0
 fpdf2>=2.7.0,<3.0.0
 pyperclip>=1.8.0,<2.0.0
 ddgs>=9.16.0
+psutil>=5.9
 
 # Dependências Gráficas & Multimodais (GUI & Vision)
 PyQt6>=6.6.0,<7.0.0
 Pillow>=10.0.0,<12.0.0
 google-genai>=2.20.0
 pydantic>=2.0.0,<3.0.0
+mss>=9.0.1
+numpy>=1.24
+
+# Modo voz (Gemini Live / servidores OpenAI em tempo real)
+websockets>=13
 
 # Provedores Opcionais (IA Web Gratuita)
 g4f>=0.3.0

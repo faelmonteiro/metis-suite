@@ -58,33 +58,6 @@ _metis_record_kitty_env() {
   fi
 }
 
-# Hook disparado imediatamente antes de executar o comando
-_metis_screen_preexec() {
-  typeset -g _METIS_SCREEN_LAST_CMD="$1"
-  typeset -g _METIS_SCREEN_CMD_START="$(date +%s)"
-  _metis_record_kitty_env
-}
-
-# Hook disparado imediatamente após o término do comando
-_metis_screen_precmd() {
-  local exit_code=$?
-  
-  if [[ -n "$_METIS_SCREEN_LAST_CMD" ]]; then
-    local win_id="${KITTY_WINDOW_ID:-$$}"
-    local content="CMD: $_METIS_SCREEN_LAST_CMD
-EXIT_CODE: $exit_code
-TIME: ${_METIS_SCREEN_CMD_START:-$(date +%s)}
-WIN: $win_id"
-
-    # Grava por Window ID e como último status geral
-    _metis_write_status "/tmp/metis_status_${win_id}" "$content"
-    _metis_write_status "/tmp/metis_last_status" "$content"
-
-    unset _METIS_SCREEN_LAST_CMD
-    unset _METIS_SCREEN_CMD_START
-  fi
-}
-
 # Hooks de rastreamento movidos para history_split.zsh (_metis_track_preexec/_metis_track_precmd)
 # Esta função mantém compatibilidade para gravação do ambiente Kitty
 _metis_record_kitty_env

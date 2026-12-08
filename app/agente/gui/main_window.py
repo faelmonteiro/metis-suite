@@ -9,7 +9,7 @@ Os mixins NAO sao independentes: compartilham estado de instancia via
 estrutura original preservada — nenhum corpo de metodo mudou.
 
 `agente/ui/gui_app.py` reexporta `MetisMainWindow` e `main` daqui, para
-que `gui.py` e `agente/main.py` continuem importando do mesmo lugar.
+que `gui.py` continua importando do mesmo lugar.
 """
 
 from PyQt6.QtWidgets import (
@@ -27,8 +27,9 @@ from agente.gui.pages.dialogs import DialogsMixin
 from agente.gui.pages.oracles import OraclesMixin
 from agente.gui.pages.platform import PlatformMixin
 from agente.gui.pages.sessions import SessionsMixin
+from agente.gui.pages.voice import VoiceMixin
 
-class MetisMainWindow(PlatformMixin, DashboardMixin, SessionsMixin, AppearanceMixin, OraclesMixin, DialogsMixin, AiMixin, ChatMixin, QMainWindow):
+class MetisMainWindow(PlatformMixin, DashboardMixin, SessionsMixin, AppearanceMixin, OraclesMixin, DialogsMixin, AiMixin, ChatMixin, VoiceMixin, QMainWindow):
 
     def init_ui(self):
         central_widget = QWidget(self)

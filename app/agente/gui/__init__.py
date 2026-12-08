@@ -1,7 +1,7 @@
 """Interface grafica PyQt6 do Metis (janela principal, paginas, widgets e dialogs).
 
-O pacote `agente/ui/` e a interface de TERMINAL (TUI: cores ANSI, painel,
-completer). A GUI vive aqui, sob `agente/gui/`.
+A GUI vive aqui, sob `agente/gui/`. Em `agente/ui/` restam a fachada
+`gui_app.py`, o tema compartilhado (`theme_manager`) e o `clipboard`.
 
 `agente/ui/gui_app.py` permanece como camada de compatibilidade e reexporta
 todos os nomes publicos a partir daqui.

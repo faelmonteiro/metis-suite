@@ -82,6 +82,12 @@ if [ -d "$INSTALL_DIR" ]; then
         [ -L "$INSTALL_DIR/$d" ] && rm -f "$INSTALL_DIR/$d"
     done
     rm -rf "$INSTALL_DIR/app/vision/assets" 2>/dev/null || true
+    # Remove o código da versão anterior antes de copiar: `cp -r` por cima deixava
+    # arquivos que saíram da suite, e o fix.zsh/models_menu.zsh carregam todo
+    # *.zsh da pasta. Venv, histórico e configurações ficam fora dessas pastas.
+    for d in zsh bash app/agente app/vision app/tests; do
+        rm -rf "${INSTALL_DIR:?}/$d" 2>/dev/null || true
+    done
 
     cp -r "$SOURCE_DIR/app" "$INSTALL_DIR/"
     cp -r "$SOURCE_DIR/zsh" "$INSTALL_DIR/"
@@ -167,6 +173,12 @@ fi
             cp "$SOURCE_DIR/config/.env.example" "$CONFIG_DIR/.env"
             chmod 600 "$CONFIG_DIR/.env"
         fi
+    fi
+
+    # Lista de comandos perigosos (zsh, Metis e Metis Screen): cria se faltar;
+    # a do usuário nunca é sobrescrita.
+    if [ ! -f "$CONFIG_DIR/comandos_perigosos.conf" ] && [ -f "$SOURCE_DIR/config/comandos_perigosos.default.conf" ]; then
+        cp "$SOURCE_DIR/config/comandos_perigosos.default.conf" "$CONFIG_DIR/comandos_perigosos.conf"
     fi
 
     # Migra configurações legadas

@@ -10,7 +10,7 @@ O **Metis AI Suite** integra modelos de inteligência artificial de ponta (Googl
 
 | Atalho / Comando | Descrição |
 | :--- | :--- |
-| **`Ctrl + G`** | **Menu Interativo FZF**: Execução rápida de comandos gerados por IA, modo didático (ensino e notas `/nota`) e gerenciador dinâmico de modelos (ZSH & BASH). |
+| **`Ctrl + G`** | **Menu Interativo FZF**: escolhe o provedor e o modelo de IA usados no terminal (Ollama, G4F, APIs) e sincroniza com o Metis. `Enter` ativa o item destacado; `Alt+Enter` usa exatamente o nome digitado. |
 | **`Alt + E`** ou **`Ctrl + Shift + E`** | **Explain Screen**: Analisa o erro selecionado com o mouse ou tela do terminal com copiloto inteligente para explicar erros e sugerir correções. |
 | **`Alt + H`** ou **`iah`** | **Histórico de Prompts de IA**: Busca rápida via FZF em todas as suas consultas anteriores de IA (ZSH & BASH). |
 | **`Ctrl + X Ctrl + P`** | **Autocomplete Inline**: Sugestão de comandos com IA diretamente na linha de comando do ZSH. |
@@ -65,6 +65,10 @@ OPENROUTER_API_KEY="sua_chave_openrouter_aqui"
 ```
 
 > 💡 **Dica:** Você também pode cadastrar, remover e alternar modelos a qualquer momento pressionando **`Ctrl + G`** no terminal!
+
+### 🛡️ Comandos perigosos
+
+O Metis (app), o Metis Screen e o `metis` do terminal seguem a mesma lista, em `~/.config/metis/comandos_perigosos.conf`. Cada linha é `bloquear <regex>` (nunca roda) ou `confirmar <regex>` (pergunta antes, inclusive no modo automático). O instalador cria a lista padrão e nunca sobrescreve a sua; edite o arquivo para ajustar, e a mudança vale na hora.
 
 ---
 

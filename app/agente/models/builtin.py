@@ -52,8 +52,6 @@ BUILTIN_MODELS: Dict[str, List[str]] = {
         "gemma2-9b-it",
     ],
     "G4F": [
-        "gpt-4o-mini",
-        "gpt-4o",
         "gpt-4",
     ],
 }

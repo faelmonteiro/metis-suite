@@ -43,9 +43,6 @@ _COMANDOS_DIRETOS = {
     "/avancado": "show_agent_options_dialog",
     "/avançado": "show_agent_options_dialog",
     "/agent": "show_agent_options_dialog",
-    "/restaurar": "show_restore_server_dialog",
-    "/restore": "show_restore_server_dialog",
-    "/reativar": "show_restore_server_dialog",
     "/ajuda": "show_help_dialog",
     "/help": "show_help_dialog",
     "/status": "show_status_dialog",
@@ -66,6 +63,7 @@ _COMANDOS_DIRETOS = {
     "/repetir": "retry_last_query",
 }
 
+from agente.gui.dialogs.steps import PassosContinuacaoDialog
 from agente.gui.widgets.checklist import AgentChecklistWidget
 from agente.gui.workers import (
     AIWorker,
@@ -80,6 +78,7 @@ from agente.services import (
     searxng_service,
     ollama_service,
 )
+from agente.services.g4f_service import G4F_AVAILABLE_MODELS, G4F_DEFAULT_MODEL
 from agente.utils import (
     sanitizar_nome_sessao,
     limitar_texto,
@@ -117,6 +116,8 @@ class AiMixin:
         ("search_started", "_on_search_started"),
         ("tool_started", "_on_tool_started"),
         ("tool_finished", "_on_tool_finished"),
+        ("steps_exhausted", "_on_steps_exhausted"),
+        ("confirm_requested", "_on_confirm_requested"),
         ("finished_response", "_on_finished"),
         ("error_occurred", "_on_error"),
     )
@@ -378,7 +379,7 @@ class AiMixin:
              "⚡ **Provedor alterado para Groq Cloud!**\n\n> 💡 **Modelo Ativo:** `{mod}`"),
             ("nvidia", "activate_nvidia", getattr(config, "NVIDIA_MODEL", "meta/llama-3.1-70b-instruct"),
              "🟢 **Provedor alterado para NVIDIA NIM!**\n\n> 💡 **Modelo Ativo:** `{mod}`"),
-            ("g4f", "activate_g4f", getattr(config, "G4F_MODEL", "gpt-4o-mini"),
+            ("g4f", "activate_g4f", G4F_DEFAULT_MODEL,
              "🌐 **Provedor alterado para G4F Free!**\n\n> 💡 **Modelo Ativo:** `{mod}`"),
         )
         for chave, metodo, padrao, modelo_de in conhecidos:
@@ -417,7 +418,7 @@ class AiMixin:
                 f"🟢 **Provedor alterado para NVIDIA NIM!**\n\n> 💡 **Modelo Ativo:** `{arg}`",
                 lambda: self.activate_nvidia(arg),
             )
-        if arg in obter_modelos_provedor("G4F"):
+        if arg in G4F_AVAILABLE_MODELS:
             return (
                 f"🌐 **Provedor alterado para G4F Free!**\n\n> 💡 **Modelo Ativo:** `{arg}`",
                 lambda: self.activate_g4f(arg),
@@ -438,14 +439,12 @@ class AiMixin:
 
     def start_ai_query(self, pergunta: str, forcar_web: bool = False, display_text: str = None, from_queue: bool = False):
         """Prepara a consulta e liga o worker; o trabalho em si vive em `AIWorker`."""
-        if not pergunta and not self.current_attachment_path:
+        if not pergunta and not self.current_attachment_path and not getattr(self, "current_attachments", []):
             return
 
         texto_usuario = self._texto_do_usuario(pergunta, display_text)
         if self._ia_ocupada() and not from_queue:
-            # As 7 chaves que `_process_next_in_queue` le. Deixadas aqui, no
-            # orquestrador, para o contrato ficar a vista e poder ser conferido
-            # contra o consumidor.
+            # As chaves que `_process_next_in_queue` le.
             item = {
                 "pergunta": pergunta,
                 "forcar_web": forcar_web,
@@ -454,6 +453,9 @@ class AiMixin:
                 "media_paths": list(self.current_media_paths),
                 "attachment_context": self.current_attachment_text_context,
             }
+            atts = getattr(self, "current_attachments", [])
+            if atts:
+                item["attachments"] = list(atts)
             self._enfileirar(item, texto_usuario)
             return
 
@@ -496,7 +498,17 @@ class AiMixin:
         que `display_text` existe separado de `pergunta`.
         """
         texto = display_text if display_text else pergunta
-        if self.current_attachment_path:
+        attachments = getattr(self, "current_attachments", [])
+        if attachments:
+            if len(attachments) == 1:
+                p_name = attachments[0].get("name") or Path(attachments[0].get("path", "")).name
+                sufixo = texto if texto else "Analise este anexo."
+                texto = f"📎 <b>[{p_name}]</b><br>{sufixo}"
+            else:
+                sufixo = texto if texto else "Analise estes anexos."
+                nomes = ", ".join((a.get("name") or Path(a.get("path", "")).name) for a in attachments)
+                texto = f"📎 <b>[{len(attachments)} arquivos: {nomes}]</b><br>{sufixo}"
+        elif self.current_attachment_path:
             p_name = Path(self.current_attachment_path).name
             sufixo = texto if texto else "Analise este anexo."
             texto = f"📎 <b>[{p_name}]</b><br>{sufixo}"
@@ -514,6 +526,10 @@ class AiMixin:
         """
         u_bubble, _, _ = self.add_chat_bubble("user", texto_usuario, is_queued=True)
         item["user_bubble"] = u_bubble
+        # Guardar também attachments para fila
+        atts = getattr(self, "current_attachments", [])
+        if atts and "attachments" not in item:
+            item["attachments"] = list(atts)
         self.query_queue.append(item)
         self.clear_attachment()
         self.scroll_chat_to_bottom()
@@ -620,6 +636,54 @@ class AiMixin:
         except Exception as e:
             logger.error(f"Erro em on_tool_finished: {e}")
 
+    def _on_steps_exhausted(self, passos, rodadas_restantes):
+        """O worker esgou os passos da rodada e espera a decisão do usuario.
+
+        O `exec()` e local desta thread (a principal): o worker so espera no
+        semaforo, e e por isso que o dialogo pode ser modal. Responder e
+        obrigatorio mesmo com o dialogo fechado por fora — sem
+        `responder_continuacao`, o worker ficaria parado ate o teto de 15
+        minutos segurando um botao de Parar que nao faz nada.
+        """
+        worker = getattr(self, "active_worker", None)
+        if worker is None:
+            return
+
+        try:
+            dialogo = PassosContinuacaoDialog(
+                self, passos_usados=passos, rodadas_restantes=rodadas_restantes
+            )
+            dialogo.exec()
+            worker.responder_continuacao(dialogo.passos)
+        except Exception as e:
+            logger.error(f"Erro em on_steps_exhausted: {e}")
+            worker.responder_continuacao(None)
+
+    def _on_confirm_requested(self, pergunta):
+        """Ação sem volta pedida no chat: Sim/Não antes de acontecer.
+
+        Mesmo padrão do `_on_steps_exhausted`: o diálogo é modal nesta thread e
+        o worker espera; qualquer falha responde Não, para ele não ficar preso.
+        """
+        worker = getattr(self, "active_worker", None)
+        if worker is None:
+            return
+        try:
+            caixa = QMessageBox(self)
+            caixa.setIcon(QMessageBox.Icon.Question)
+            caixa.setWindowTitle("Metis — confirmar ação")
+            caixa.setText(str(pergunta))
+            caixa.setStandardButtons(
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+            caixa.setDefaultButton(QMessageBox.StandardButton.No)
+            caixa.button(QMessageBox.StandardButton.Yes).setText("Sim")
+            caixa.button(QMessageBox.StandardButton.No).setText("Não")
+            sim = caixa.exec() == QMessageBox.StandardButton.Yes
+            worker.answer_confirmation(sim)
+        except Exception as e:
+            logger.error(f"Erro em on_confirm_requested: {e}")
+            worker.answer_confirmation(False)
+
     def _on_finished(self, final_resp):
         try:
             self._current_timer_live.stop()
@@ -668,6 +732,8 @@ class AiMixin:
             self.current_attachment_path = next_item.get("attachment_path")
             self.current_media_paths = next_item.get("media_paths", [])
             self.current_attachment_text_context = next_item.get("attachment_context", "")
+            if "attachments" in next_item:
+                self.current_attachments = list(next_item["attachments"])
             QTimer.singleShot(150, lambda: self.start_ai_query(
                 pergunta=next_item.get("pergunta", ""),
                 forcar_web=next_item.get("forcar_web", False),

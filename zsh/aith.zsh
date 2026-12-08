@@ -17,7 +17,7 @@ if [[ ! -f ${ZSH_AI_DIR:-$HOME/.local/share/metis/zsh}/ia_client.zsh ]]; then
     print "\e[31m⚠️ Erro: Arquivo ${ZSH_AI_DIR:-$HOME/.local/share/metis/zsh}/ia_client.zsh não encontrado.\e[0m" >&2
     return 1 2>/dev/null || exit 1
 fi
-source ${ZSH_AI_DIR:-$HOME/.local/share/metis/zsh}/ia_client.zsh 2>/dev/null || true
+source "${ZSH_AI_DIR:-$HOME/.local/share/metis/zsh}/ia_client.zsh" 2>/dev/null || true
 
 _aith_trim() {
     local s="${1:-}"
@@ -26,10 +26,16 @@ _aith_trim() {
     print -r -- "$s"
 }
 
+# Sem nome, usa o tópico + data/hora: um nome fixo ("tutorial.md") fazia cada
+# /nota apagar a anterior sem avisar.
 _aith_safe_note_name() {
-    local name="${1:-tutorial}"
+    local name="${1:-}" topic="${2:-tutorial}"
+    if [[ -z "$name" ]]; then
+        name="${topic}_$(date +%Y%m%d_%H%M%S)"
+    fi
     name="${name//[^a-zA-Z0-9._-]/_}"
-    [[ "$name" == *.* ]] || name="${name}.md"
+    while [[ "$name" == *__* ]]; do name="${name//__/_}"; done
+    [[ "$name" == *.md || "$name" == *.txt ]] || name="${name}.md"
     print -r -- "$name"
 }
 
@@ -126,6 +132,12 @@ REGRA DE OURO: Quando for mostrar o comando exato, isole-o dentro de um bloco ma
         return 130
     fi
 
+    # Falha da IA: o erro já saiu no stderr; não abre tutorial vazio.
+    if (( query_status != 0 )) || [[ -z "$(_aith_trim "$text")" ]]; then
+        print "\e[31m⚠️ Não foi possível gerar a explicação via ${prov_label}.\e[0m" >&2
+        return 1
+    fi
+
     local dur_str=""
     if (( t_start > 0 && t_end > 0 )); then
         local dur=$(( t_end - t_start ))
@@ -152,6 +164,7 @@ REGRA DE OURO: Quando for mostrar o comando exato, isole-o dentro de um bloco ma
     # EXTRAÇÃO DE COMANDOS
     local blocks_str="$(_aith_extract_code_blocks "$text")"
     local -a blocks=("${(@ps:\x1f:)blocks_str}")
+    blocks=("${(@)blocks:#}")
 
     if (( ${#blocks[@]} > 0 )); then
         printf '\n\e[36m✨ Comandos Disponíveis:\e[0m\n'
@@ -208,7 +221,7 @@ REGRA DE OURO: Quando for mostrar o comando exato, isole-o dentro de um bloco ma
             )"
             if [[ -n "$chat_fzf_out" ]]; then
                 if [[ "$chat_fzf_out" == *"💻 ["* ]]; then
-                    clean_input="$(print -r -- "$chat_fzf_out" | grep -oE '\[[0-9]+\]' | tr -d '[]')"
+                    clean_input="$(print -r -- "$chat_fzf_out" | grep -oE '\[[0-9]+\]' | head -n 1 | tr -d '[]')"
                 elif [[ "$chat_fzf_out" == *"/nota"* ]]; then
                     clean_input="/nota"
                 elif [[ "$chat_fzf_out" == *"/ajuda"* ]]; then
@@ -239,7 +252,7 @@ REGRA DE OURO: Quando for mostrar o comando exato, isole-o dentro de um bloco ma
             local raw_note_name="$(print -r -- "$clean_input" | sed -E 's/^\/(nota|export)[[:space:]]*//')"
             raw_note_name="$(_aith_trim "$raw_note_name")"
 
-            local note_name="$(_aith_safe_note_name "$raw_note_name")"
+            local note_name="$(_aith_safe_note_name "$raw_note_name" "$topic")"
             local notes_dir="$HOME/Documentos/Notas"
 
             if ! mkdir -p "$notes_dir" 2>/dev/null; then
@@ -320,6 +333,7 @@ Continue a explicação didática baseada na pergunta acima. Mantenha o mesmo fo
         # Re-extract blocks
         blocks_str="$(_aith_extract_code_blocks "$text")"
         blocks=("${(@ps:\x1f:)blocks_str}")
+        blocks=("${(@)blocks:#}")
 
         if (( ${#blocks[@]} > 0 )); then
             printf '\n\e[36m✨ Comandos Disponíveis:\e[0m\n'

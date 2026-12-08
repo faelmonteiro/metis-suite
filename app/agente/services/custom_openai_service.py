@@ -77,7 +77,7 @@ class CustomOpenAIService(BaseService):
             headers["X-Title"] = "metis"
 
         from agente.services.base import format_openai_messages
-        from agente.services.tools_defs import OPENAI_TOOLS_DECLARATION
+        from agente.services.ferramentas_chat import declaracoes_openai
 
         formatted_messages = format_openai_messages(mensagens)
 
@@ -92,8 +92,9 @@ class CustomOpenAIService(BaseService):
         # Adiciona ferramentas caso habilitadas (NVIDIA NIM não suporta tool calling nesse formato)
         try:
             is_nvidia = "nvidia" in self.base_url.lower() or "nvidia" in str(self.server_info.get("id", "")).lower()
-            if OPENAI_TOOLS_DECLARATION and not is_nvidia:
-                payload["tools"] = OPENAI_TOOLS_DECLARATION
+            ferramentas = [] if is_nvidia else declaracoes_openai(mensagens)
+            if ferramentas:
+                payload["tools"] = ferramentas
                 payload["tool_choice"] = "auto"
         except Exception as _silent_e:
             logger.debug("Exceção silenciosa tratada: %s", _silent_e, exc_info=True)
@@ -120,6 +121,7 @@ class CustomOpenAIService(BaseService):
     def gerar_resposta_stream(self, mensagens: list, iteration: int = 0, max_iterations: int = 5) -> Iterator[str]:
         """Entrada pública: reseta o abort e delega ao loop interno."""
         self._aborted = False
+        self._iterations_exhausted = False
         return self._stream_interno(mensagens, iteration=iteration, max_iterations=max_iterations)
 
     def _stream_interno(self, mensagens: list, iteration: int = 0, max_iterations: int = 5) -> Iterator[str]:
@@ -199,6 +201,7 @@ class CustomOpenAIService(BaseService):
 
         if tool_calls_map:
             if iteration >= max_iterations:
+                self._iterations_exhausted = True
                 yield f"\n[Aviso: Limite de {max_iterations} execuções de ferramentas atingido para esta rodada.]\n"
                 return
 

@@ -1,4 +1,4 @@
-"""Dialogos de provedores: servidor custom, adicionar/remover/restaurar modelos."""
+"""Dialogos de provedores: servidor custom, adicionar/remover modelos."""
 
 from PyQt6.QtWidgets import (
     QWidget,
@@ -33,15 +33,14 @@ from agente import config
 from agente.gui.dialogs.common import _constrain_dialog_to_parent
 from agente.gui.theme_bridge import build_dynamic_qss
 from agente.providers_manager import (
+    load_config,
     obter_modelos_provedor,
     obter_servidores_customizados,
     obter_servidor_customizado,
     remover_servidor_customizado,
     salvar_variavel_env,
-    obter_servidores_removidos,
     remover_servidor_provedor,
     remover_modelo_provedor,
-    restaurar_servidor_provedor,
     salvar_servidor_customizado,
 )
 from agente.ui.theme_manager import (
@@ -151,12 +150,16 @@ class CustomServerDialog(QDialog):
             QMessageBox.warning(self, "Campos Obrigatórios", "Informe ao menos o Nome e a URL da API.")
             return
 
-        salvar_servidor_customizado(
-            nome=nome,
-            base_url=url,
-            api_key=key,
-            modelo_padrao=modelo
-        )
+        try:
+            salvar_servidor_customizado(
+                nome=nome,
+                base_url=url,
+                api_key=key,
+                modelo_padrao=modelo
+            )
+        except ValueError as exc:
+            QMessageBox.warning(self, "Nome em Conflito", str(exc))
+            return
 
         self.server_saved.emit()
         self.accept()
@@ -574,10 +577,9 @@ class ModernRemoveModelDialog(QDialog):
 
 
     def delete_current_server(self):
-        removed = obter_servidores_removidos()
-        all_builtin = ["ollama", "gemini", "groq", "nvidia", "g4f"]
-        custom_s = obter_servidores_customizados()
-        remaining_count = sum(1 for p in all_builtin if p not in removed) + len(custom_s)
+        nativos = {k.lower() for k in load_config().get("builtin_models", {})}
+        nativos_presentes = len(nativos & {"ollama", "gemini", "groq", "nvidia", "g4f"})
+        remaining_count = nativos_presentes + len(obter_servidores_customizados())
         if remaining_count <= 1:
             QMessageBox.warning(
                 self,
@@ -596,9 +598,17 @@ class ModernRemoveModelDialog(QDialog):
         )
         if res == QMessageBox.StandardButton.Yes:
             if self.server_id:
-                remover_servidor_customizado(self.server_id)
+                ok = remover_servidor_customizado(self.server_id)
             else:
-                remover_servidor_provedor(self.provider_name)
+                ok = remover_servidor_provedor(self.provider_name)
+            if not ok:
+                QMessageBox.warning(
+                    self,
+                    "Exclusão Falhou",
+                    f"O servidor '{self.provider_name}' não foi encontrado no arquivo de configuração.\n\n"
+                    "Nada foi excluído."
+                )
+                return
             self.models_updated.emit()
             self.accept()
 
@@ -748,202 +758,6 @@ class ModernRemoveModelDialog(QDialog):
                 remover_modelo_provedor(self.provider_name, mod, server_id=self.server_id)
             self.models_updated.emit()
             self.load_models()
-
-    def keyPressEvent(self, event):
-        if event.key() == Qt.Key.Key_Escape:
-            self.accept()
-        super().keyPressEvent(event)
-
-
-# -----------------------------------------------------------------------------
-class ModernRestoreServerDialog(QDialog):
-    """
-    Diálogo para visualizar e restaurar servidores nativos (Gemini, Groq, NVIDIA, Ollama, G4F)
-    ou customizados que foram removidos ou desativados pelo usuário.
-    """
-    server_restored = pyqtSignal()
-
-    BUILTIN_META = {
-        "gemini": {
-            "name": "Google Gemini",
-            "icon": "✨",
-            "category": "NUVEM / GOOGLE",
-            "desc": "Modelos multimodais de alto desempenho do Google com suporte a imagens e janela de contexto estendida.",
-        },
-        "groq": {
-            "name": "Groq Cloud",
-            "icon": "⚡",
-            "category": "INFERÊNCIA ULTRA-RÁPIDA",
-            "desc": "Inferência ultra-rápida em chips LPU com Llama 3.3, DeepSeek R1 e Qwen.",
-        },
-        "nvidia": {
-            "name": "NVIDIA NIM",
-            "icon": "🟢",
-            "category": "GPU MICROSSERVIÇOS",
-            "desc": "Inferência acelerada em GPUs NVIDIA (Llama 3.1 70B, Vision, Nemotron).",
-        },
-        "ollama": {
-            "name": "Ollama Local",
-            "icon": "🏛️",
-            "category": "LOCAL / OFFLINE",
-            "desc": "Modelos open-source locais sem envio de dados para a nuvem.",
-        },
-        "g4f": {
-            "name": "IA Web (G4F)",
-            "icon": "🌍",
-            "category": "COMUNITÁRIO / FREE",
-            "desc": "Provedor comunitário para múltiplos modelos sem necessidade de chaves pagas.",
-        },
-        "openrouter": {
-            "name": "OpenRouter",
-            "icon": "🌐",
-            "category": "OPENAI COMPATÍVEL",
-            "desc": "Servidor com acesso a centenas de modelos livres e comerciais.",
-        }
-    }
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setWindowTitle("Metis • Restaurar Servidores de IA")
-        _constrain_dialog_to_parent(self, 640, 480, parent)
-        self.setStyleSheet(build_dynamic_qss())
-
-        self.init_ui()
-        self.load_removed_servers()
-
-    def init_ui(self):
-        f_sz = get_current_font_sizes()
-
-        root = QVBoxLayout(self)
-        root.setContentsMargins(20, 16, 20, 16)
-        root.setSpacing(12)
-
-        # Header
-        h_layout = QHBoxLayout()
-        lbl_icon = QLabel("🔄")
-        lbl_icon.setFont(QFont("Sans Serif", f_sz.get("icon", 16)))
-        lbl_icon.setStyleSheet("background: transparent;")
-        h_layout.addWidget(lbl_icon)
-
-        t_box = QVBoxLayout()
-        t_box.setSpacing(2)
-        lbl_title = QLabel("RESTAURAR SERVIDORES DE IA")
-        lbl_title.setFont(QFont("Sans Serif", f_sz.get("heading", 13), QFont.Weight.Bold))
-        lbl_title.setStyleSheet("color: #fad094; background: transparent;")
-        t_box.addWidget(lbl_title)
-
-        lbl_sub = QLabel("Reative provedores nativos ou customizados removidos anteriormente:")
-        lbl_sub.setFont(QFont("Sans Serif", f_sz.get("card_sub", 8.5)))
-        lbl_sub.setStyleSheet("color: #94a3b8; background: transparent;")
-        t_box.addWidget(lbl_sub)
-
-        h_layout.addLayout(t_box)
-        h_layout.addStretch()
-        root.addLayout(h_layout)
-
-        div = QFrame()
-        div.setFixedHeight(1)
-        div.setStyleSheet("background-color: #162234;")
-        root.addWidget(div)
-
-        # Scroll area
-        self.scroll = QScrollArea()
-        self.scroll.setWidgetResizable(True)
-        self.container = QWidget()
-        self.cards_layout = QVBoxLayout(self.container)
-        self.cards_layout.setContentsMargins(0, 0, 0, 0)
-        self.cards_layout.setSpacing(8)
-        self.scroll.setWidget(self.container)
-        root.addWidget(self.scroll, 1)
-
-        # Footer
-        f_layout = QHBoxLayout()
-        f_layout.addStretch()
-        btn_close = QPushButton("Fechar (ESC)")
-        btn_close.setProperty("class", "PrimaryBtn")
-        btn_close.clicked.connect(self.accept)
-        f_layout.addWidget(btn_close)
-        root.addLayout(f_layout)
-
-    def load_removed_servers(self):
-        while self.cards_layout.count() > 0:
-            item = self.cards_layout.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
-
-        removed = obter_servidores_removidos()
-        f_sz = get_current_font_sizes()
-
-        if not removed:
-            card_empty = QFrame()
-            card_empty.setProperty("class", "HelpCard")
-            l_e = QVBoxLayout(card_empty)
-            l_e.setContentsMargins(20, 24, 20, 24)
-            lbl_empty = QLabel("🎉 Todos os servidores de IA estão ativos!\nNenhum provedor está desativado ou oculto no momento.")
-            lbl_empty.setFont(QFont("Sans Serif", 10))
-            lbl_empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            lbl_empty.setStyleSheet("color: #4ade80; background: transparent;")
-            l_e.addWidget(lbl_empty)
-            self.cards_layout.addWidget(card_empty)
-            return
-
-        for srv_id in removed:
-            meta = self.BUILTIN_META.get(srv_id.lower(), {
-                "name": srv_id.capitalize(),
-                "icon": "🌐",
-                "category": "SERVIDOR CUSTOM",
-                "desc": "Servidor de API cadastrado pelo usuário."
-            })
-
-            card = QFrame()
-            card.setProperty("class", "TurnCard")
-            c_layout = QHBoxLayout(card)
-            c_layout.setContentsMargins(14, 12, 14, 12)
-            c_layout.setSpacing(12)
-
-            lbl_ico = QLabel(meta["icon"])
-            lbl_ico.setFont(QFont("Sans Serif", 18))
-            lbl_ico.setStyleSheet("background: transparent;")
-            c_layout.addWidget(lbl_ico)
-
-            t_col = QVBoxLayout()
-            t_col.setSpacing(3)
-
-            h_title = QHBoxLayout()
-            lbl_n = QLabel(meta["name"])
-            lbl_n.setFont(QFont("Sans Serif", f_sz.get("card_title", 10), QFont.Weight.Bold))
-            lbl_n.setStyleSheet("color: #fad094; background: transparent;")
-            h_title.addWidget(lbl_n)
-
-            lbl_tag = QLabel(meta["category"])
-            lbl_tag.setProperty("class", "ProviderTag")
-            h_title.addWidget(lbl_tag)
-            h_title.addStretch()
-            t_col.addLayout(h_title)
-
-            lbl_d = QLabel(meta["desc"])
-            lbl_d.setFont(QFont("Sans Serif", 8))
-            lbl_d.setStyleSheet("color: #94a3b8; background: transparent;")
-            lbl_d.setWordWrap(True)
-            t_col.addWidget(lbl_d)
-
-            c_layout.addLayout(t_col, 1)
-
-            btn_res = QPushButton("🔄 Restaurar")
-            btn_res.setProperty("class", "PrimaryBtn")
-            btn_res.setFixedHeight(34)
-            btn_res.setCursor(Qt.CursorShape.PointingHandCursor)
-            btn_res.clicked.connect(lambda _, sid=srv_id: self.restore_server(sid))
-            c_layout.addWidget(btn_res)
-
-            self.cards_layout.addWidget(card)
-
-        self.cards_layout.addStretch()
-
-    def restore_server(self, srv_id: str):
-        restaurar_servidor_provedor(srv_id)
-        self.server_restored.emit()
-        self.load_removed_servers()
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key.Key_Escape:

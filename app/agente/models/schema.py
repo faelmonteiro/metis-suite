@@ -112,9 +112,3 @@ def validate_provider_name(name: str) -> str:
 def validate_model_id(model_id: str) -> str:
     """Valida e normaliza ID do modelo."""
     return model_id.strip()
-
-
-def is_server_removed(config: ConfigModel, server_id: str) -> bool:
-    """Verifica se um servidor foi marcado como removido."""
-    server_lower = server_id.strip().lower()
-    return server_lower in config.removed_servers

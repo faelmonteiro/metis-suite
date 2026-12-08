@@ -31,7 +31,6 @@ from agente.gui.dialogs.providers import (
     CustomServerDialog,
     ModernAddModelDialog,
     ModernRemoveModelDialog,
-    ModernRestoreServerDialog,
 )
 from agente.gui.theme_bridge import get_system_theme_colors
 from agente.providers_manager import (
@@ -45,12 +44,11 @@ from agente.providers_manager import (
     salvar_variavel_env,
     obter_preferencia,
     salvar_preferencia,
-    obter_servidores_removidos,
     remover_servidor_provedor,
 )
 from agente.services import ollama_service
 from agente.services.custom_openai_service import CustomOpenAIService
-from agente.services.g4f_service import G4FService
+from agente.services.g4f_service import G4F_AVAILABLE_MODELS, G4F_DEFAULT_MODEL, G4FService
 from agente.services.gemini_service import GeminiService
 from agente.services.groq_service import GroqService
 from agente.services.nvidia_service import NvidiaService
@@ -309,24 +307,23 @@ class OraclesMixin:
     def _provider_list(self):
         """Os provedores a listar, na ordem: nativos, customizados, g4f.
 
-        Um nativo so entra se constar de `builtin_models` no config E nao
-        estiver na lista de removidos. A ordem e fixa porque a posicao na
-        sidebar e a ordem daqui.
+        Um nativo so entra se constar de `builtin_models` no config —
+        exclui-lo apaga a entrada de lá, então quem não está no config foi
+        excluído. A ordem e fixa porque a posicao na sidebar e a ordem daqui.
         """
         cfg_builtin = load_config().get("builtin_models", {})
         builtin_keys_lower = [k.lower() for k in cfg_builtin.keys()]
-        removed_servers = obter_servidores_removidos()
 
         lista = [
             p for p in _PROVIDERS_NATIVOS
-            if p[0].lower() in builtin_keys_lower and p[0].lower() not in removed_servers
+            if p[0].lower() in builtin_keys_lower
         ]
 
         for srv in obter_servidores_customizados():
             s_id = srv.get("id", "custom")
             lista.append((f"custom_{s_id}", f"🌐 {srv.get('nome', 'Custom')}"))
 
-        if "g4f" in builtin_keys_lower and "g4f" not in removed_servers:
+        if "g4f" in builtin_keys_lower:
             lista.append(("g4f", "🌍 IA Web (G4F)"))
         return lista
 
@@ -425,9 +422,9 @@ class OraclesMixin:
             "category_tag": "COMUNITÁRIO / FREE",
             "status_text": "● Gratuito & Sem Chave",
             "status_type": "active",
-            "descricao": "Provedor comunitário para consultas diretas em múltiplos modelos na nuvem sem necessidade de chaves pagas.",
+            "descricao": "Provedor comunitário experimental. A disponibilidade depende do serviço externo.",
             "provider_key": "G4F",
-            "modelos": obter_modelos_provedor("G4F"),
+            "modelos": list(G4F_AVAILABLE_MODELS),
             "is_active_callback": lambda mod: (type(self.current_service).__name__ == "G4FService" and getattr(self.current_service, "model", "") == mod),
             "icon": "🌍",
         }
@@ -641,7 +638,7 @@ class OraclesMixin:
         elif isinstance(self.current_service, NvidiaService):
             return "🟢", "NVIDIA", getattr(config, "NVIDIA_MODEL", "meta/llama-3.1-70b-instruct")
         elif isinstance(self.current_service, G4FService):
-            return "🌍", "G4F", getattr(self.current_service, "model", getattr(config, "G4F_MODEL", "gpt-4o-mini"))
+            return "🌍", "G4F", getattr(self.current_service, "model", getattr(config, "G4F_MODEL", G4F_DEFAULT_MODEL))
         elif isinstance(self.current_service, CustomOpenAIService):
             nome_srv = getattr(self.current_service, "nome", "Custom API")
             modelo = getattr(self.current_service, "modelo", "default")
@@ -669,9 +666,10 @@ class OraclesMixin:
                 config.NVIDIA_MODEL = saved_model
             return NvidiaService()
         elif prov == "g4f":
-            m = saved_model or getattr(config, "G4F_MODEL", "gpt-4o-mini")
-            config.G4F_MODEL = m
-            return G4FService(model=m)
+            m = saved_model or getattr(config, "G4F_MODEL", G4F_DEFAULT_MODEL)
+            service = G4FService(model=m)
+            config.G4F_MODEL = service.model
+            return service
         elif prov.startswith("custom:"):
             srv_id = prov.split(":", 1)[1]
             srv = obter_servidor_customizado(srv_id)
@@ -789,15 +787,17 @@ class OraclesMixin:
         except Exception as e:
             QMessageBox.warning(self, "NVIDIA", f"Erro ao ativar NVIDIA: {e}")
 
-    def activate_g4f(self, model_name: str = "gpt-4o-mini"):
+    def activate_g4f(self, model_name: str = G4F_DEFAULT_MODEL):
         try:
+            service = G4FService(model=model_name)
+            model_name = service.model
             config.G4F_MODEL = model_name
             config.DEFAULT_PROVIDER = "g4f"
             salvar_variavel_env("G4F_MODEL", model_name)
             salvar_variavel_env("DEFAULT_PROVIDER", "g4f")
             salvar_preferencia("last_active_provider", "g4f")
             salvar_preferencia("last_active_model", model_name)
-            self.current_service = G4FService(model=model_name)
+            self.current_service = service
             self.lbl_oracle_badge.setText(f"🌍 Ativo: G4F ({model_name})")
             self.rebuild_oracle_buttons()
             self.refresh_telemetry()
@@ -867,7 +867,14 @@ class OraclesMixin:
             QMessageBox.StandardButton.No
         )
         if res == QMessageBox.StandardButton.Yes:
-            remover_servidor_customizado(server_id)
+            if not remover_servidor_customizado(server_id):
+                QMessageBox.warning(
+                    self,
+                    "Exclusão Falhou",
+                    f"O servidor '{nome}' não foi encontrado no arquivo de configuração.\n\n"
+                    "Nada foi excluído."
+                )
+                return
             self.ensure_active_provider_valid()
             self.rebuild_oracle_buttons()
             self.refresh_telemetry()
@@ -878,10 +885,7 @@ class OraclesMixin:
             )
 
     def delete_builtin_server(self, provider_key: str):
-        removed = obter_servidores_removidos()
-        all_builtin = ["ollama", "gemini", "groq", "nvidia", "g4f"]
-        custom_s = obter_servidores_customizados()
-        remaining_count = sum(1 for p in all_builtin if p not in removed) + len(custom_s)
+        remaining_count = len(self._provider_list())
         if remaining_count <= 1:
             QMessageBox.warning(
                 self,
@@ -899,7 +903,14 @@ class OraclesMixin:
             QMessageBox.StandardButton.No
         )
         if res == QMessageBox.StandardButton.Yes:
-            remover_servidor_provedor(provider_key)
+            if not remover_servidor_provedor(provider_key):
+                QMessageBox.warning(
+                    self,
+                    "Exclusão Falhou",
+                    f"O servidor '{provider_key}' não foi encontrado no arquivo de configuração.\n\n"
+                    "Nada foi excluído."
+                )
+                return
             self.ensure_active_provider_valid()
             self.rebuild_oracle_buttons()
             self.refresh_telemetry()
@@ -909,33 +920,26 @@ class OraclesMixin:
                 f"O servidor '{provider_key}' foi excluído permanentemente dos arquivos de configuração."
             )
 
-    def show_restore_server_dialog(self):
-        dlg = ModernRestoreServerDialog(self)
-        dlg.server_restored.connect(self.on_server_restored)
-        dlg.exec()
-
-    def on_server_restored(self):
-        self.rebuild_oracle_buttons()
-        self.refresh_telemetry()
-
     def ensure_active_provider_valid(self):
-        removed = obter_servidores_removidos()
+        """Garante que o provedor ativo ainda existe; senão ativa outro.
+
+        A exclusão é permanente, então "existe" significa: consta em
+        `builtin_models` (nativo) ou em `custom_servers` (custom).
+        """
         curr_prov = getattr(config, "DEFAULT_PROVIDER", "ollama").lower()
         prov_clean = curr_prov.replace("custom:", "")
-        if prov_clean in removed or curr_prov in removed:
-            if "ollama" not in removed:
-                self.activate_ollama()
-            elif "gemini" not in removed and config.GEMINI_API_KEY:
-                self.activate_gemini()
-            elif "groq" not in removed and config.GROQ_API_KEY:
-                self.activate_groq()
-            elif "nvidia" not in removed and getattr(config, "NVIDIA_API_KEY", ""):
-                self.activate_nvidia()
-            elif "g4f" not in removed:
-                self.activate_g4f()
-            else:
-                for srv in obter_servidores_customizados():
-                    if srv.get("id", "").lower() not in removed:
-                        mod = srv.get("modelo_atual") or (srv.get("modelos") or ["default"])[0]
-                        self.activate_custom_server(srv, mod)
-                        break
+
+        nativos = {k.lower() for k in load_config().get("builtin_models", {})}
+        customs = {s.get("id", "").lower() for s in obter_servidores_customizados()}
+        if prov_clean in nativos or prov_clean in customs:
+            return
+
+        for p in ("ollama", "gemini", "groq", "nvidia", "g4f"):
+            if p in nativos:
+                getattr(self, f"activate_{p}")()
+                return
+        for srv in obter_servidores_customizados():
+            mod = srv.get("modelo_atual") or (srv.get("modelos") or ["default"])[0]
+            self.activate_custom_server(srv, mod)
+            return
+        self.activate_ollama()

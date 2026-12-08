@@ -6,14 +6,6 @@
 
 source "${ZSH_AI_DIR:-$HOME/.local/share/metis/zsh}/models_menu.zsh" 2>/dev/null || true
 
-_ai_fix_digitar_novo_modelo() {
-  _ai_menu_digitar_novo_modelo "$@"
-}
-
-_ai_fix_remover_modelo_salvo() {
-  _ai_menu_remover_modelo_salvo "$@"
-}
-
 _ai_fix_lista_selecao_e_digitacao() {
   _ai_menu_selecionar_modelo "$@"
 }
@@ -22,22 +14,19 @@ _ai_fix_lista_selecao_e_digitacao_ollama() {
   _ai_menu_selecionar_modelo_ollama "$@"
 }
 
-_ai_fix_remover_servidor_customizado() {
-  _ai_menu_remover_servidor_customizado "$@"
-}
-
 _ai_fix_get_active_ia_label() {
   setopt LOCAL_OPTIONS TYPESET_SILENT
 
   if (( $+functions[_ai_get_current_provider_info] )); then
     _ai_get_current_provider_info
-    print -r -- "${AI_ACTIVE_LABEL:-Ollama Local (${OLLAMA_MODEL:-qwen2.5-coder:7b})}"
+    print -r -- "${AI_ACTIVE_LABEL:-Ollama Local (${OLLAMA_MODEL:-llama3.2:3b})}"
     return 0
   fi
 
   _ai_fix_reload_envs
 
   local conf_file="${METIS_CONFIG_DIR:-$HOME/.config/metis}/.fix_ia_selected"
+  [[ -f "$conf_file" ]] || conf_file="${ZSH_AI_DIR:-$HOME/.local/share/metis/zsh}/.fix_ia_selected"
   local raw_conf="$(cat "$conf_file" 2>/dev/null)"
 
   if [[ "$raw_conf" == *"Groq"* ]]; then

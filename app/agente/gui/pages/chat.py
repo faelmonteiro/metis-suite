@@ -22,6 +22,7 @@ from PyQt6.QtCore import (
     QTimer,
     QPoint,
 )
+from PyQt6.QtGui import QDragEnterEvent, QDropEvent
 
 from PyQt6.QtGui import (
     QFont,
@@ -91,6 +92,10 @@ class ChatMixin:
         layout.addWidget(self._build_message_area(), 1)
         layout.addWidget(self._build_attachment_bar())
         layout.addLayout(self._build_chat_input_bar())
+        parent.setAcceptDrops(True)
+        parent.dragEnterEvent = self._chat_drag_enter
+        parent.dragMoveEvent = self._chat_drag_move
+        parent.dropEvent = self._chat_drop
 
     def _build_chat_header(self):
         """Header do Chat (Clean, Minimalista & Sofisticado)."""
@@ -167,9 +172,14 @@ class ChatMixin:
         self.lbl_attachment_name.setStyleSheet("color: #67e8f9; background: transparent;")
         att_layout.addWidget(self.lbl_attachment_name)
 
+        self.lbl_attachment_count = QLabel("")
+        self.lbl_attachment_count.setFont(QFont("Monospace", 8))
+        self.lbl_attachment_count.setStyleSheet("color: #94a3b8; background: transparent;")
+        att_layout.addWidget(self.lbl_attachment_count)
+
         att_layout.addStretch()
 
-        btn_rem_att = QPushButton("✕ Remover")
+        btn_rem_att = QPushButton("✕ Remover Todos")
         btn_rem_att.setProperty("class", "ActionChip")
         btn_rem_att.clicked.connect(self.clear_attachment)
         att_layout.addWidget(btn_rem_att)
@@ -206,12 +216,17 @@ class ChatMixin:
         self.btn_stop.clicked.connect(self.stop_ai_generation)
         chat_input_layout.addWidget(self.btn_stop)
 
+        # 🎤 do modo voz (VoiceMixin): lado direito, junto do enviar.
+        chat_input_layout.addWidget(self._build_voice_button())
+
         self.btn_send = QPushButton("Consultar ↵")
         self.btn_send.setProperty("class", "PrimaryBtn")
         self.btn_send.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_send.clicked.connect(self.send_chat_message)
         chat_input_layout.addWidget(self.btn_send)
 
+        # O modo voz esconde esta barra inteira e poe a dele no lugar.
+        self._chat_input_layout = chat_input_layout
         return chat_input_layout
 
     def setup_search_ui(self, parent: QWidget):
@@ -339,11 +354,6 @@ class ChatMixin:
         act_status = menu.addAction("📊 Diagnóstico & Status dos Serviços...")
         act_status.triggered.connect(self.show_status_dialog)
 
-        menu.addSeparator()
-
-        act_restore = menu.addAction("🔄 Restaurar Servidores Removidos...")
-        act_restore.triggered.connect(self.show_restore_server_dialog)
-
         self._exec_menu_aligned(menu, self.btn_oracle_settings)
 
     def show_provider_options_menu(self, btn: QPushButton, provider_key: str):
@@ -465,48 +475,118 @@ class ChatMixin:
         self.prompt_input.clear()
         self.process_text_command_or_query(text)
 
+    def _chat_drag_enter(self, event: QDragEnterEvent):
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def _chat_drag_move(self, event):
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def _chat_drop(self, event: QDropEvent):
+        if not event.mimeData().hasUrls():
+            event.ignore()
+            return
+        urls = event.mimeData().urls()
+        paths = []
+        for url in urls:
+            if url.isLocalFile():
+                paths.append(url.toLocalFile())
+        if paths:
+            self.add_attachments(paths)
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
     def open_file_dialog(self):
-        file_path, _ = QFileDialog.getOpenFileName(
+        file_paths, _ = QFileDialog.getOpenFileNames(
             self,
-            "Anexar Arquivo, Código, PDF ou Imagem",
+            "Anexar Arquivo, Código, PDF ou Imagem (múltiplos)",
             str(Path.home()),
-            "Todos os Arquivos (*.*);;Imagens (*.png *.jpg *.jpeg *.webp);;Documentos & Código (*.py *.js *.json *.txt *.md *.pdf *.sh)"
+            "Todos os Arquivos (*.*);;Imagens (*.png *.jpg *.jpeg *.webp *.gif *.bmp);;Documentos & Código (*.py *.js *.ts *.json *.txt *.md *.pdf *.sh *.html *.css *.csv)"
         )
-        if file_path:
-            self.set_attachment(file_path)
+        if file_paths:
+            self.add_attachments(file_paths)
 
-    def set_attachment(self, file_path_str: str):
+    def add_attachments(self, file_path_list):
         try:
-            path = Path(file_path_str).expanduser().resolve()
-            if not path.exists():
-                QMessageBox.warning(self, "Anexo", f"Arquivo não encontrado: {file_path_str}")
-                return
-
-            mime, _ = mimetypes.guess_type(str(path))
-            is_media = mime and (mime.startswith("image/") or mime.startswith("audio/"))
-
-            self.current_attachment_path = str(path)
-            self.current_media_paths = [str(path)] if is_media else []
-
-            if not is_media:
-                conteudo = file_reader.ler_arquivo(str(path), max_chars=30000)
-                self.current_attachment_text_context = (
-                    f"Conteúdo anexado do arquivo '{path.name}':\n"
-                    f"```\n{conteudo}\n```\n"
-                )
-            else:
-                self.current_attachment_text_context = f"[Imagem/Mídia anexada: {path.name}]"
-
-            self.lbl_attachment_name.setText(f"📎 {path.name} ({mime or 'arquivo'})")
-            self.attachment_bar.setVisible(True)
-
+            if not hasattr(self, "current_attachments"):
+                self.current_attachments = []
+            if not hasattr(self, "attachment_items"):
+                self.attachment_items = []
+            for file_path_str in file_path_list:
+                path = Path(file_path_str).expanduser().resolve()
+                if not path.exists():
+                    continue
+                # Evita duplicados
+                if any(att.get("path") == str(path) for att in getattr(self, "current_attachments", [])):
+                    continue
+                mime, _ = mimetypes.guess_type(str(path))
+                is_media = mime and (mime.startswith("image/") or mime.startswith("audio/"))
+                self.current_attachments.append({
+                    "path": str(path),
+                    "name": path.name,
+                    "mime": mime or "arquivo",
+                    "is_media": is_media
+                })
+            self._sync_attachment_state()
         except Exception as e:
             QMessageBox.warning(self, "Anexo", f"Erro ao anexar arquivo: {e}")
+
+    def set_attachment(self, file_path_str: str):
+        self.add_attachments([file_path_str])
+
+    def _sync_attachment_state(self):
+        attachments = getattr(self, "current_attachments", [])
+        if not attachments:
+            self.clear_attachment()
+            return
+        # Compatibilidade com código antigo
+        first = attachments[0]
+        self.current_attachment_path = first["path"]
+        self.current_media_paths = [att["path"] for att in attachments if att.get("is_media")]
+        # Monta contexto combinado
+        contexts = []
+        for att in attachments:
+            if att.get("is_media"):
+                contexts.append(f"[Imagem/Mídia anexada: {att['name']}]")
+            else:
+                try:
+                    conteudo = file_reader.ler_arquivo(att["path"], max_chars=30000)
+                    contexts.append(
+                        f"Conteúdo anexado do arquivo '{att['name']}':\n"
+                        f"```\n{conteudo}\n```\n"
+                    )
+                except Exception:
+                    contexts.append(f"[Arquivo anexado: {att['name']}]")
+        self.current_attachment_text_context = "\n\n".join(contexts)
+        # Atualiza UI
+        if len(attachments) == 1:
+            att = attachments[0]
+            self.lbl_attachment_name.setText(f"📎 {att['name']} ({att['mime']})")
+            if hasattr(self, "lbl_attachment_count"):
+                self.lbl_attachment_count.setText("")
+        else:
+            self.lbl_attachment_name.setText(f"📎 {len(attachments)} arquivos anexados")
+            if hasattr(self, "lbl_attachment_count"):
+                names = ", ".join(a["name"] for a in attachments[:3])
+                if len(attachments) > 3:
+                    names += f" (+{len(attachments)-3} mais)"
+                self.lbl_attachment_count.setText(f"({names})")
+        self.attachment_bar.setVisible(True)
 
     def clear_attachment(self):
         self.current_attachment_path = None
         self.current_media_paths = []
         self.current_attachment_text_context = ""
+        if hasattr(self, "current_attachments"):
+            self.current_attachments = []
+        if hasattr(self, "attachment_items"):
+            self.attachment_items = []
         self.attachment_bar.setVisible(False)
 
     def _set_bubble_content(self, label: QLabel, text: str):

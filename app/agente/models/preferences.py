@@ -67,38 +67,87 @@ def set_provider_active_model(provider: str, model: str) -> None:
     save_config(config)
 
 
-def get_removed_servers() -> list:
-    """Retorna lista de servidores removidos."""
+def drop_server_from_removed_list(config: Dict, server_id: str) -> bool:
+    """
+    Tira `server_id` de `config["removed_servers"]`, mutando o dict recebido.
+
+    `removed_servers` e apenas um residuo legado (o soft delete que existia
+    antes foi removido: toda exclusao e permanente). Esta funcao limpa ids
+    antigos que ainda porventura constem na lista, para que recriar um
+    servidor com o mesmo nome nao o traga de volta ja marcado como removido
+    (e invisivel nas listas da GUI). Opera in-place para que o chamador grave
+    tudo num único `save_config`, sem read-modify-write concorrente.
+
+    Retorna True se a lista mudou.
+    """
+    removed = config.get("removed_servers")
+    if not isinstance(removed, list):
+        return False
+    restantes = [s for s in removed if str(s).strip().lower() != server_id.strip().lower()]
+    if len(restantes) == len(removed):
+        return False
+    config["removed_servers"] = restantes
+    return True
+
+
+def purge_server_references(server_id: str) -> None:
+    """
+    Limpa todas as referências pendentes de um servidor excluído.
+
+    Sem isso, excluir um servidor deixava resíduo em `preferences.active_models`,
+    em `last_active_provider`, em `active_provider` e nas variáveis
+    `<ID>_API_KEY`/`<ID>_MODEL` do .env — o que fazia o servidor reaparecer em
+    listas derivadas e mantinha credenciais órfãs no disco.
+
+    Aceita o ID canônico; variantes com/sem o prefixo `custom:` são normalizadas.
+    """
+    needle = (server_id or "").strip().lower().removeprefix("custom:")
+    if not needle:
+        return
+
+    def _is_provider(value: Any) -> bool:
+        return str(value or "").strip().lower().removeprefix("custom:") == needle
+
+    # 1. Referências dentro do config_models.json
     config = load_config()
-    return config.get("removed_servers", [])
+    changed = False
 
+    prefs = config.get("preferences")
+    if isinstance(prefs, dict):
+        active_models = prefs.get("active_models")
+        if isinstance(active_models, dict):
+            for key in list(active_models.keys()):
+                if _is_provider(key):
+                    del active_models[key]
+                    changed = True
+        if _is_provider(prefs.get("last_active_provider")):
+            prefs["last_active_provider"] = ""
+            changed = True
 
-def is_server_removed(server_id: str) -> bool:
-    """Verifica se um servidor está na lista de removidos."""
-    removed = [s.strip().lower() for s in get_removed_servers()]
-    return server_id.strip().lower() in removed
+    was_active = _is_provider(config.get("active_provider"))
+    if was_active:
+        config["active_provider"] = ""
+        changed = True
 
+    # O modelo global só é inválido se o provedor excluído era o ativo.
+    if was_active:
+        for holder in (config, prefs if isinstance(prefs, dict) else {}):
+            if holder.get("active_model"):
+                holder["active_model"] = ""
+                changed = True
+            if holder.get("last_active_model"):
+                holder["last_active_model"] = ""
+                changed = True
 
-def remove_server(server_id: str) -> None:
-    """Marca servidor como removido (soft delete)."""
-    config = load_config()
-    removed = config.get("removed_servers", [])
-    server_lower = server_id.strip().lower()
-    if server_lower not in removed:
-        removed.append(server_lower)
-        config["removed_servers"] = removed
+    if changed:
         save_config(config)
 
-
-def restore_server(server_id: str) -> None:
-    """Restaura servidor removido."""
-    config = load_config()
-    removed = config.get("removed_servers", [])
-    server_lower = server_id.strip().lower()
-    if server_lower in removed:
-        removed.remove(server_lower)
-        config["removed_servers"] = removed
-        save_config(config)
+    # 2. Credenciais e modelo órfãos no .env
+    for key in (f"{needle.upper()}_API_KEY", f"{needle.upper()}_MODEL"):
+        try:
+            remove_env_var(key)
+        except OSError as exc:
+            logger.warning("Falha ao remover %s do .env: %s", key, exc)
 
 
 # --- Variáveis de ambiente (.env) ---

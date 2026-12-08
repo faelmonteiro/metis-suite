@@ -8,9 +8,10 @@ Motor central e ferramentas integradas de IA para o terminal ZSH, compatível co
 
 | Atalho / Comando | Arquivo | Descrição |
 | :--- | :--- | :--- |
-| **`Ctrl + G`** | [`fix.zsh`](fix.zsh) | Menu interativo FZF: Comando Direto, Me Ensinar (chat didático, salvar notas `/nota`) e Gerenciador de Modelos. |
+| **`Ctrl + G`** | [`fix.zsh`](fix.zsh) | Menu FZF para escolher o provedor e o modelo de IA usados no terminal (Ollama, G4F, APIs) e sincronizar com o Metis. Nos menus de modelo, `Enter` ativa o item destacado e `Alt+Enter` usa exatamente o nome digitado. |
 | **`metis [-p N] [-n L]`** | [`metis.zsh`](metis.zsh) | Copiloto autônomo para diagnóstico e resolução de erros com chamadas `<tool_call>` (ex: `metis -p 10` para 10 passos). |
-| **`explain` / `explain_screen [-p N]`** | `metis-screen` (binário Go) | Assistente com captura de tela do Kitty, chat contínuo e modo `/auto` (suporta flag `-p`). A implementação ZSH legada (`explain_screen.zsh` + `screen/`) foi removida em favor do binário Go. |
+| **`Ctrl + Shift + E`** (Kitty) / **`explain`** | `metis-screen` (binário) | Assistente com captura de tela do Kitty, chat contínuo e modo `/auto` (suporta flag `-p`). |
+| **`aith <tópico>`** | [`aith.zsh`](aith.zsh) | Modo "Ensine-me": explica um comando ou conceito de forma didática. |
 | **`ia <prompt>`** | [`ia.zsh`](ia.zsh) | Consulta direta ou via pipe (ex: `cat log.txt \| ia 'o que quebrou?'`) com caixas coloridas. |
 | **`aiman <cmd>`** | [`aiman.zsh`](aiman.zsh) | Manpage interativa expressa com exemplos práticos. |
 | **`Ctrl + X Ctrl + P`** | [`autocomplete.zsh`](autocomplete.zsh) | Sugestão e autocompletar inline no prompt ZLE. |
@@ -23,7 +24,7 @@ Motor central e ferramentas integradas de IA para o terminal ZSH, compatível co
 
 ## ⚙️ Configuração de Variáveis de Ambiente
 
-As configurações locais ficam salvas em [`~/.ZSH/ai/.env_local`](.env_local) (permissão `600`):
+As configurações ficam em `~/.config/metis/.env` (permissão `600`); `$ZSH_AI_DIR/.env_local` (se existir) é só um link para esse arquivo:
 
 ```bash
 # Chaves de API
@@ -48,5 +49,7 @@ G4F_MODEL="gpt-4o"
 Para validar a integridade dos parsers e integrações:
 
 ```bash
-python3 ~/.ZSH/ai/test_suite.py
+python3 ~/.local/share/metis/zsh/test_suite.py
+zsh ~/.local/share/metis/zsh/test_metis.zsh
+zsh ~/.local/share/metis/zsh/test_metis_loop.zsh
 ```

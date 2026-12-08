@@ -26,7 +26,7 @@ from agente.models import (
     # Builtin models
     BUILTIN_MODELS as DEFAULT_MODELS_DATA,
     get_builtin_models,
-    get_models_for_provider,
+    get_models_for_provider as _get_models_for_provider_base,
     get_all_providers,
     _canonical_provider_name,
     # Custom servers CRUD
@@ -42,10 +42,6 @@ from agente.models import (
     set_preference as set_user_setting,
     get_provider_active_model,
     set_provider_active_model,
-    get_removed_servers,
-    is_server_removed,
-    remove_server as remove_provider,
-    restore_server as restore_provider,
     get_env_var,
     save_env_var,
     remove_env_var,
@@ -74,6 +70,30 @@ PROVIDER_ICONS = {
 
 def get_provider_icon(provider: str) -> str:
     return PROVIDER_ICONS.get(provider.lower(), "🤖")
+
+
+# G4F e OpenAI servem os mesmos modelos OpenAI. O usuário os trata como o
+# mesmo provedor, então a Vision exibe um único grupo (G4F, o gratuito) para
+# não mostrar dois menus idênticos no seletor (Super+Z).
+_VISION_PROVIDER_ALIASES = {"openai": "g4f"}
+
+
+def _vision_provider_key(provider: str) -> str:
+    """Chave canônica usada apenas pela Vision."""
+    key = str(provider).strip().lower()
+    return _VISION_PROVIDER_ALIASES.get(key, key)
+
+
+def get_models_for_provider(provider: str) -> List[str]:
+    """Modelos do provedor, com G4F e OpenAI unificados (sem duplicatas)."""
+    key = _vision_provider_key(provider)
+    if key == "g4f":
+        models = list(_get_models_for_provider_base("G4F"))
+        for model in _get_models_for_provider_base("OpenAI"):
+            if model not in models:
+                models.append(model)
+        return models
+    return _get_models_for_provider_base(provider)
 
 
 def get_active_model() -> Tuple[str, str]:
@@ -121,7 +141,7 @@ def get_active_model() -> Tuple[str, str]:
         except Exception:
             model = "meta/llama-3.2-11b-vision-instruct"
 
-    return (prov or "nvidia"), (model or "meta/llama-3.2-11b-vision-instruct")
+    return (_vision_provider_key(prov) or "nvidia"), (model or "meta/llama-3.2-11b-vision-instruct")
 
 
 def set_active_model(provider: str, model_id: str) -> None:
@@ -150,15 +170,14 @@ def get_grouped_model_list() -> List[Dict]:
     cfg = load_models_config()
     grouped = []
     grouped_by_key = {}
-    removed = [str(s).strip().lower() for s in get_removed_servers()]
 
     # 1. Provedores reais em builtin_models do config
     cfg_builtin = cfg.get("builtin_models", {})
     for prov_name, models_list in cfg_builtin.items():
         canon_name = _canonical_provider_name(prov_name)
-        prov_key = canon_name.lower()
-        if prov_key in removed or prov_name.lower() in removed:
-            continue
+        prov_key = _vision_provider_key(canon_name.lower())
+        if prov_key == "g4f":
+            canon_name = "G4F"
         icon = get_provider_icon(prov_key)
 
         if prov_key not in grouped_by_key:
@@ -187,7 +206,9 @@ def get_grouped_model_list() -> List[Dict]:
             canon_name = "OpenRouter"
         else:
             canon_name = _canonical_provider_name(srv_nome)
-            canon_key = canon_name.lower()
+            canon_key = _vision_provider_key(canon_name.lower())
+            if canon_key == "g4f":
+                canon_name = "G4F"
 
         icon = get_provider_icon(canon_key)
         srv_models = list(srv.get("modelos", []))
@@ -227,10 +248,6 @@ def get_flat_model_list() -> List[Tuple[str, str, str]]:
             display_name = f"{icon} {prov_name} • {short_name}"
             items.append((display_name, prov_key, m))
     return items
-
-
-def get_removed_providers() -> List[str]:
-    return get_removed_servers()
 
 
 # Funções de sincronização com o Metis
@@ -347,7 +364,7 @@ def remove_model_from_provider(provider: str, model_id: str) -> bool:
 
 
 def get_models_for_provider_vision(provider: str) -> List[str]:
-    """Wrapper com nome diferente para evitar conflito com importação."""
+    """Alias de retrocompatibilidade (já unifica G4F e OpenAI)."""
     return get_models_for_provider(provider)
 
 
@@ -432,11 +449,6 @@ __all__ = [
     "set_active_model",
     "get_provider_active_model",
     "set_provider_active_model",
-    "get_removed_servers",
-    "get_removed_providers",
-    "is_server_removed",
-    "remove_provider",
-    "restore_provider",
     "get_env_var",
     "save_env_var",
     "remove_env_var",

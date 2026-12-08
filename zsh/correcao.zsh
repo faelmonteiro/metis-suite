@@ -35,15 +35,36 @@ _ai_fix_normalize_command() {
   print -r -- "$s"
 }
 
+_ai_fix_fill_file() {
+  print -r -- "${XDG_RUNTIME_DIR:-/tmp}/metis_fill_cmd.${UID}"
+}
+
+# O command_not_found_handler roda num processo filho do shell: um `print -z`
+# aqui empilhava o comando no buffer do filho, que morre logo depois, e nada
+# aparecia no prompt (fora do Kitty). Por isso o comando vai para um arquivo
+# e o shell pai o coloca no prompt no próximo precmd (_ai_fix_fill_precmd).
 _ai_fix_fill_command() {
   local cmd="$1"
 
   if [[ -n "$KITTY_WINDOW_ID" ]] && command -v kitty >/dev/null 2>&1; then
-    kitty @ send-text --match="id:${KITTY_WINDOW_ID}" -- "$cmd" 2>/dev/null || print -z -- "$cmd"
-  else
-    print -z -- "$cmd"
+    kitty @ send-text --match="id:${KITTY_WINDOW_ID}" -- "$cmd" 2>/dev/null && return 0
   fi
+
+  ( umask 077; print -r -- "$cmd" >| "$(_ai_fix_fill_file)" ) 2>/dev/null
 }
+
+# Lê o comando deixado pelo handler e o põe no prompt. Esvazia o arquivo em vez
+# de apagá-lo; arquivo vazio não faz nada.
+_ai_fix_fill_precmd() {
+  local f="$(_ai_fix_fill_file)" cmd=""
+  [[ -s "$f" && -O "$f" ]] || return 0
+  cmd="$(<"$f")"
+  : >| "$f" 2>/dev/null
+  [[ -n "$cmd" ]] && print -z -- "$cmd"
+  return 0
+}
+
+autoload -Uz add-zsh-hook 2>/dev/null && add-zsh-hook precmd _ai_fix_fill_precmd
 
 ai_fix_command() {
   _ai_fix_ready || return 1

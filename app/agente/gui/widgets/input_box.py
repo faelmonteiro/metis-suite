@@ -38,7 +38,6 @@ SLASH_COMMANDS = [
     ("/exportar", "💾"),
     ("/status", "📊"),
     ("/opcoes", "🤖"),
-    ("/restaurar", "🔄"),
     ("/ajuda", "❓"),
 ]
 

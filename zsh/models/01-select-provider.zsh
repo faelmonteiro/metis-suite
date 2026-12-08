@@ -65,7 +65,8 @@ _ai_menu_selecionar_modelo() {
 ────────────────────────────────────────
 \033[1;32m⭐ Modelo Ativo:\033[0m \033[1;37m${cur_model}\033[0m
 \033[1;33m➕ Para Adicionar um Novo Modelo:\033[0m
-• Digite o nome/ID do modelo no campo de busca e aperte Enter.
+• Digite o nome/ID exato do modelo e aperte \033[1;37mAlt+Enter\033[0m.
+  (Enter escolhe o item destacado da lista, mesmo que o nome seja parecido.)
 • Ou selecione: ✍️ [ Digitar novo modelo manualmente ].
 \033[1;33m🔄 Para Sincronizar:\033[0m
 • Selecione: 🔄 [ Sincronizar com Metis ].
@@ -75,8 +76,9 @@ _ai_menu_selecionar_modelo() {
     typeset -gx AI_FIX_PREV_LISTA="$prev_lista"
 
     out="$(printf '%s' "$fzf_entries" |
-      fzf --no-mouse --height=45% --reverse --border \
-        --header="⚙️ Modelos $state_name (ENTER = Ativar / Digite um novo modelo):" \
+      fzf --height=45% --reverse --border \
+        --header="⚙️ Modelos $state_name (ENTER = Ativar destacado / ALT+ENTER = Usar o que digitou):" \
+        --bind 'alt-enter:print-query' \
         --prompt="> " \
         --preview='printf "%b\n" "$AI_FIX_PREV_LISTA"' \
         --preview-window="right:55%:wrap" \

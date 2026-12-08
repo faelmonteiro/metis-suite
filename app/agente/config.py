@@ -77,6 +77,21 @@ OLLAMA_MODEL = (os.getenv("OLLAMA_MODEL") or "").strip() or "llama3.2:3b"
 DEFAULT_PROVIDER = (os.getenv("DEFAULT_PROVIDER") or "").strip().lower() or "ollama"
 SEARXNG_URL = (os.getenv("SEARXNG_URL") or "").strip()
 
+# Modo voz — configuração SEPARADA do modelo de texto.
+# Vazio = modo voz desativado ("escolha um modelo de áudio").
+OLLAMA_AUDIO_MODEL = (os.getenv("OLLAMA_AUDIO_MODEL") or "").strip()
+# Modelo que pensa a resposta no modo voz. Vazio = o próprio modelo de áudio.
+VOICE_BRAIN_MODEL = (os.getenv("VOICE_BRAIN_MODEL") or "").strip()
+# Vozes do lfm3: default, female-portuguese, male-portuguese, ... (ollama show)
+VOICE_TTS_VOICE = (os.getenv("VOICE_TTS_VOICE") or "").strip() or "female-portuguese"
+# "Plim" curto avisando que o microfone voltou a ouvir (1 = ligado).
+VOICE_EARCON = (os.getenv("VOICE_EARCON", "1").strip().lower() in {"1", "true", "yes", "on"})
+# Fonte do PipeWire para o microfone. Vazio = fonte padrão do sistema.
+VOICE_MIC_SOURCE = (os.getenv("VOICE_MIC_SOURCE") or "").strip()
+# Ações no computador pelo modo voz (janelas, apps, som...). Só valem com o
+# cérebro num servidor compatível com OpenAI (ex.: Groq); 0 desliga.
+VOICE_ACTIONS = (os.getenv("VOICE_ACTIONS", "1").strip().lower() in {"1", "true", "yes", "on"})
+
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
 NVIDIA_API_KEY = os.getenv("NVIDIA_API_KEY", "").strip()
@@ -84,9 +99,9 @@ OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "").strip()
 
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.0-flash").strip()
 GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip()
-NVIDIA_MODEL = os.getenv("NVIDIA_MODEL", "moonshotai/kimi-k3").strip()
+NVIDIA_MODEL = os.getenv("NVIDIA_MODEL", "meta/llama-3.2-11b-vision-instruct").strip()
 NVIDIA_MAX_TOKENS = _env_int("NVIDIA_MAX_TOKENS", 4096, minimum=256)
-G4F_MODEL = os.getenv("G4F_MODEL", "gpt-4o").strip()
+G4F_MODEL = os.getenv("G4F_MODEL", "gpt-4").strip()
 # Modelos válidos da Groq (verifique https://console.groq.com/docs/models):
 # - llama-3.3-70b-versatile (recomendado, bom equilíbrio)
 # - llama-3.1-8b-instant (rápido, menos preciso)
@@ -112,6 +127,14 @@ OLLAMA_TEMPERATURE = _env_float("OLLAMA_TEMPERATURE", 0.7, minimum=0.0, maximum=
 GEMINI_TEMPERATURE = _env_float("GEMINI_TEMPERATURE", 0.7, minimum=0.0, maximum=2.0)
 DEFAULT_TEMPERATURE = _env_float("DEFAULT_TEMPERATURE", 0.7, minimum=0.0, maximum=2.0)
 OLLAMA_STATUS_TTL = _env_int("OLLAMA_STATUS_TTL", 30, minimum=1)
+# Silêncio (ms) que encerra a fala do usuário no modo voz.
+VOICE_SILENCE_MS = _env_int("VOICE_SILENCE_MS", 700, minimum=200)
+# Interromper o Metis falando por cima. Desligado: com caixa de som o microfone
+# ouve a voz dele e ele se interrompe em loop. Ligue com fone ou echo-cancel.
+_voice_barge_in_raw = os.getenv("VOICE_BARGE_IN", "0").strip().lower()
+VOICE_BARGE_IN = _voice_barge_in_raw in {"1", "true", "yes", "on"}
+# Quanto mais alto o usuário precisa falar para interromper o Metis (eco da caixa).
+VOICE_BARGE_IN_FACTOR = _env_float("VOICE_BARGE_IN_FACTOR", 2.5, minimum=1.0, maximum=10.0)
 
 SEARXNG_STATUS_TTL = _env_int("SEARXNG_STATUS_TTL", 60, minimum=1)
 

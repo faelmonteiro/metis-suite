@@ -24,7 +24,6 @@ from agente.models import (
     add_model_to_server, remove_model_from_server, set_server_active_model,
     get_server_models,
     get_provider_active_model, set_provider_active_model,
-    get_removed_servers, is_server_removed, remove_server, restore_server,
     get_env_var, save_env_var, remove_env_var,
     save_provider_state,
 )
@@ -48,8 +47,7 @@ def cmd_list(args):
 
         print("\n=== SERVIDORES CUSTOMIZADOS ===")
         for s in get_custom_servers():
-            status = " (REMOVIDO)" if is_server_removed(s["id"]) else ""
-            print(f"\n  {s['nome']} ({s['id']}){status}")
+            print(f"\n  {s['nome']} ({s['id']})")
             print(f"    URL: {s['base_url']}")
             print(f"    API Key Env: {s['api_key_env']}")
             print(f"    Modelo Atual: {s.get('modelo_atual', '(nenhum)')}")
@@ -135,7 +133,7 @@ def cmd_set_active(args):
 
 
 def cmd_remove(args):
-    """Marca servidor como removido (soft delete) ou remove modelo de servidor."""
+    """Remove permanentemente um servidor, ou remove modelo de servidor."""
     if hasattr(args, "modelo") and args.modelo:
         if remove_model_from_server(args.id, args.modelo):
             print(f"✓ Modelo '{args.modelo}' removido do servidor '{args.id}'")
@@ -143,14 +141,13 @@ def cmd_remove(args):
             print("✗ Modelo não encontrado", file=sys.stderr)
             sys.exit(1)
     else:
-        remove_server(args.id)
-        print(f"✓ Servidor '{args.id}' marcado como removido")
+        from agente.providers_manager import remover_servidor_provedor
 
-
-def cmd_restore(args):
-    """Restaura servidor removido."""
-    restore_server(args.id)
-    print(f"✓ Servidor '{args.id}' restaurado")
+        if remove_custom_server(args.id) or remover_servidor_provedor(args.id):
+            print(f"✓ Servidor '{args.id}' removido permanentemente")
+        else:
+            print(f"✗ Servidor '{args.id}' não encontrado", file=sys.stderr)
+            sys.exit(1)
 
 
 def cmd_env_set(args):
@@ -236,16 +233,11 @@ def main():
     p.add_argument("--server", help="ID do servidor customizado")
     p.set_defaults(func=cmd_set_active)
 
-    # remove (soft delete servidor OU remove modelo de servidor se informado modelo)
-    p = sub.add_parser("remove", help="Marca servidor como removido ou remove modelo")
+    # remove (permanente: apaga o servidor, ou remove modelo de servidor)
+    p = sub.add_parser("remove", help="Remove permanentemente servidor ou modelo")
     p.add_argument("id", help="ID do servidor ou provedor")
     p.add_argument("modelo", nargs="?", help="ID do modelo (opcional)")
     p.set_defaults(func=cmd_remove)
-
-    # restore
-    p = sub.add_parser("restore", help="Restaura servidor removido")
-    p.add_argument("id", help="ID do servidor")
-    p.set_defaults(func=cmd_restore)
 
     # env-set
     p = sub.add_parser("env-set", help="Define variável no .env")
@@ -270,7 +262,7 @@ def main():
             get_provider_active_model,
             get_custom_servers,
             get_server_models,
-            is_server_removed,
+            load_config,
         )
 
         icons = {
@@ -293,18 +285,13 @@ def main():
         }
 
         custom_servers = get_custom_servers()
-        # Filtra servidores customizados removidos
-        valid_custom = [
-            s for s in custom_servers
-            if s.get("id") and not is_server_removed(s["id"])
-        ]
         # Ordena: conhecidos primeiro, depois por nome
-        valid_custom.sort(key=lambda s: (priority_map.get(s["id"].lower(), 100), s.get("nome", "").lower()))
+        custom_servers.sort(key=lambda s: (priority_map.get(s.get("id", "").lower(), 100), s.get("nome", "").lower()))
 
         seen = set()
         idx = 1
 
-        for srv in valid_custom:
+        for srv in custom_servers:
             srv_id = srv.get("id", "").strip().lower()
             seen.add(srv_id)
 
@@ -332,15 +319,21 @@ def main():
             print(f"{display}|{srv_id}|{model}")
             idx += 1
 
-        # Provedores builtin que NÃO estão em custom_servers e NÃO estão em removed_servers
+        # Builtins exibidos apenas se presentes no config do Metis e não removidos.
+        config = load_config()
+        removed_servers = {
+            str(s).strip().lower().removeprefix("custom:")
+            for s in config.get("removed_servers", [])
+        }
+        builtin_models = config.get("builtin_models") or {}
         builtin_providers = [
-            ("Groq", "groq"),
-            ("NVIDIA", "nvidia"),
-            ("Gemini", "gemini"),
+            (name, name.strip().lower())
+            for name, models in builtin_models.items()
+            if models and name.strip().lower() not in ("ollama", "g4f")
         ]
         for name, key in builtin_providers:
             key_lower = key.strip().lower()
-            if key_lower in seen or is_server_removed(key_lower):
+            if key_lower in seen or key_lower in removed_servers:
                 continue
             seen.add(key_lower)
 
@@ -374,7 +367,6 @@ def main():
     # sync (sincronização real com o terminal ZSH e arquivos canônicos)
     def cmd_sync(args):
         """Sincroniza estado do Metis com o terminal ZSH e arquivos canônicos."""
-        from agente.models import CONFIG_FILE
 
         config = load_config()
         prefs = config.get("preferences", {})
@@ -395,13 +387,6 @@ def main():
         else:
             clean_provider = norm_provider
 
-        # Se o provedor ativo estiver removido, faz fallback para um ativo válido
-        if is_server_removed(clean_provider):
-            for candidate in ["nvidia", "groq", "openrouter", "ollama", "g4f"]:
-                if not is_server_removed(candidate):
-                    clean_provider = candidate
-                    break
-
         # Modelo ativo para este provedor
         active_model = (
             prefs.get("last_active_model")
@@ -421,8 +406,6 @@ def main():
         env_synced = []
         for srv in get_custom_servers():
             srv_id = srv.get("id", "").strip().lower()
-            if is_server_removed(srv_id):
-                continue
             srv_model = srv.get("modelo_atual") or get_provider_active_model(srv_id)
             if srv_model:
                 env_key = f"{srv_id.upper()}_MODEL"
@@ -431,33 +414,23 @@ def main():
 
         # Builtin modelos (Ollama, G4F)
         for b_key in ["ollama", "g4f"]:
-            if not is_server_removed(b_key):
-                b_model = active_models.get(b_key) or get_provider_active_model(b_key)
-                if b_model:
-                    env_key = f"{b_key.upper()}_MODEL"
-                    save_env_var(env_key, b_model)
-                    env_synced.append(f"{env_key}={b_model}")
+            b_model = active_models.get(b_key) or get_provider_active_model(b_key)
+            if b_model:
+                env_key = f"{b_key.upper()}_MODEL"
+                save_env_var(env_key, b_model)
+                env_synced.append(f"{env_key}={b_model}")
 
-        # 4. Sincroniza cópia local /home/reator/Metis/config_models.json se existir
-        metis_repo_config = metis_root / "config_models.json"
-        if metis_repo_config.exists() and CONFIG_FILE.exists():
-            try:
-                content = CONFIG_FILE.read_text(encoding="utf-8")
-                metis_repo_config.write_text(content, encoding="utf-8")
-            except Exception as _silent_e:
-                logger.debug("Exceção silenciosa tratada: %s", _silent_e, exc_info=True)
+        # Os modelos ficam só em ~/.config/metis/config_models.json, que o
+        # Metis, a Vision, o terminal e o Metis Screen leem; não há cópia
+        # no repositório para manter igual.
 
-        # 5. Exibe resumo amigável ao usuário
+        # 4. Exibe resumo amigável ao usuário
         prov_display = clean_provider.upper() if clean_provider in ("nvidia", "g4f") else clean_provider.title()
         print(f"\033[1;32m✓ Provedor Ativo:\033[0m {prov_display} \033[90m({active_model})\033[0m")
         print("\033[1;33m✓ Modelos Sincronizados no .env:\033[0m")
         for item in env_synced:
             k, v = item.split("=", 1)
             print(f"  • {k} = \033[1;37m{v}\033[0m")
-
-        removed = get_removed_servers()
-        if removed:
-            print(f"\033[90m✓ Servidores excluídos mantidos fora: {', '.join(removed)}\033[0m")
 
         print("\033[1;32m✓ Arquivos ~/.config/metis/.fix_ia_selected e ~/.ZSH/ai/.fix_ia_selected atualizados!\033[0m")
         print("\033[1;32m✓ Sincronização concluída com sucesso!\033[0m")

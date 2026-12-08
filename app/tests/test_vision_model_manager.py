@@ -83,35 +83,79 @@ class TestVisionModelManager(unittest.TestCase):
             for p in patcher:
                 p.stop()
 
-    def test_removed_servers_filtering(self):
+    def test_g4f_e_openai_aparecem_como_um_unico_provedor(self):
+        """G4F e OpenAI servem os mesmos modelos: o seletor nao deve mostrar dois."""
         mock_cfg = {
             "builtin_models": {
-                "Gemini": ["gemini-2.0-flash"],
-                "Groq": ["llama-3.3-70b-versatile"],
-                "NVIDIA": ["meta/llama-3.1-70b-instruct"],
-                "Ollama": ["llama3.2:3b"]
+                "G4F": ["gpt-4o-mini", "gpt-4o"],
+                "Ollama": ["llama3.2:3b"],
+                "OpenAI": ["gpt-4o-mini", "gpt-4o"],
             },
             "custom_servers": [],
-            "removed_servers": ["gemini", "groq"]
+            "preferences": {},
         }
         patcher_loader = mock.Mock()
         patcher_loader.__name__ = "load_models_config"
-        patcher = mock_config(patcher_loader, mock_cfg)
+        patchers = mock_config(patcher_loader, mock_cfg)
         try:
             provs = model_manager.get_providers()
-            self.assertNotIn("Gemini", provs)
-            self.assertNotIn("Groq", provs)
-            self.assertIn("NVIDIA", provs)
-            self.assertIn("Ollama", provs)
+            self.assertEqual(sum(1 for p in provs if p.lower() in ("g4f", "openai")), 1)
 
             grouped = model_manager.get_grouped_model_list()
             keys = [g["key"] for g in grouped]
-            self.assertNotIn("gemini", keys)
-            self.assertNotIn("groq", keys)
-            self.assertIn("nvidia", keys)
-            self.assertIn("ollama", keys)
+            self.assertEqual(keys.count("g4f"), 1)
+            self.assertEqual(keys.count("openai"), 0)
         finally:
-            for p in patcher:
+            for p in patchers:
+                p.stop()
+
+    def test_modelos_de_openai_sao_mesclados_no_grupo_g4f(self):
+        """Os modelos de OpenAI entram no grupo G4F sem duplicatas."""
+        mock_cfg = {
+            "builtin_models": {
+                "G4F": ["gpt-4", "gpt-4o-mini"],
+                "OpenAI": ["gpt-4o-mini", "gpt-4o"],
+            },
+            "custom_servers": [],
+            "preferences": {},
+        }
+        patcher_loader = mock.Mock()
+        patcher_loader.__name__ = "load_models_config"
+        patchers = mock_config(patcher_loader, mock_cfg)
+        try:
+            grouped = model_manager.get_grouped_model_list()
+            g4f = next(g for g in grouped if g["key"] == "g4f")
+            self.assertEqual(g4f["models"], ["gpt-4", "gpt-4o-mini", "gpt-4o"])
+
+            for name in ("g4f", "openai", "G4F", "OpenAI"):
+                models = model_manager.get_models_for_provider(name)
+                self.assertEqual(models, ["gpt-4", "gpt-4o-mini", "gpt-4o"], name)
+        finally:
+            for p in patchers:
+                p.stop()
+
+    def test_active_provider_openai_destaca_grupo_g4f(self):
+        """Se o Metis gravou openai como ativo, o grupo unico G4F deve ser destacado."""
+        mock_cfg = {
+            "builtin_models": {
+                "G4F": ["gpt-4o-mini", "gpt-4o"],
+                "OpenAI": ["gpt-4o-mini", "gpt-4o"],
+            },
+            "custom_servers": [],
+            "preferences": {
+                "last_active_provider": "openai",
+                "last_active_model": "gpt-4o",
+            },
+        }
+        patcher_loader = mock.Mock()
+        patcher_loader.__name__ = "load_models_config"
+        patchers = mock_config(patcher_loader, mock_cfg)
+        try:
+            prov, model = model_manager.get_active_model()
+            self.assertEqual(prov, "g4f")
+            self.assertEqual(model, "gpt-4o")
+        finally:
+            for p in patchers:
                 p.stop()
 
     def test_sync_with_metis(self):

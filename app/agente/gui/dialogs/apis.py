@@ -26,8 +26,6 @@ from agente.gui.dialogs.common import _constrain_dialog_to_parent
 from agente.gui.theme_bridge import build_dynamic_qss
 from agente.providers_manager import (
     salvar_variavel_env,
-    is_servidor_removido,
-    restaurar_servidor_provedor,
 )
 from agente.ui.theme_manager import get_current_font_sizes
 
@@ -42,17 +40,16 @@ from agente.ui.theme_manager import get_current_font_sizes
 _CAMPOS_API = (
     ("input_gemini", "GOOGLE GEMINI API KEY", "✨", "GEMINI_API_KEY",
      ("config", "GEMINI_API_KEY"),
-     "Obtenha gratuitamente no Google AI Studio (aistudio.google.com)", "gemini"),
+     "Obtenha gratuitamente no Google AI Studio (aistudio.google.com)"),
     ("input_groq", "GROQ CLOUD API KEY", "⚡", "GROQ_API_KEY",
      ("config", "GROQ_API_KEY"),
-     "Obtenha gratuitamente no console da Groq (console.groq.com)", "groq"),
+     "Obtenha gratuitamente no console da Groq (console.groq.com)"),
     ("input_nvidia", "NVIDIA NIM API KEY", "🟢", "NVIDIA_API_KEY",
      ("config", "NVIDIA_API_KEY"),
-     "Chave de inferência da NVIDIA (build.nvidia.com)", "nvidia"),
+     "Chave de inferência da NVIDIA (build.nvidia.com)"),
     ("input_openrouter", "OPENROUTER API KEY", "🌐", "OPENROUTER_API_KEY",
      ("env", "OPENROUTER_API_KEY"),
-     "Chave unificada para centenas de modelos comerciais e gratuitos (openrouter.ai/keys)",
-     "openrouter"),
+     "Chave unificada para centenas de modelos comerciais e gratuitos (openrouter.ai/keys)"),
 )
 
 
@@ -99,10 +96,9 @@ class ModernApisDialog(QDialog):
         c_layout.setSpacing(12)
 
         for campo in _CAMPOS_API:
-            (atributo, rotulo, icone, chave_env, origem, dica, provedor) = campo
+            (atributo, rotulo, icone, chave_env, origem, dica) = campo
             setattr(self, atributo, self._add_api_field(
                 c_layout, rotulo, icone, chave_env, _valor_atual(origem), dica,
-                provider_key=provedor,
             ))
 
         scroll.setWidget(container)
@@ -151,15 +147,14 @@ class ModernApisDialog(QDialog):
 
         return f_layout
 
-    def _add_api_field(self, parent_layout, label_text: str, icon: str, env_name: str, current_value: str, hint: str, is_password: bool = True, provider_key: str = ""):
+    def _add_api_field(self, parent_layout, label_text: str, icon: str, env_name: str, current_value: str, hint: str, is_password: bool = True):
         card = QFrame()
         card.setProperty("class", "ApiCard")
         l = QVBoxLayout(card)
         l.setContentsMargins(14, 10, 14, 10)
         l.setSpacing(6)
 
-        l.addLayout(self._cabecalho_do_campo_api(label_text, icon, current_value,
-                                                 provider_key))
+        l.addLayout(self._cabecalho_do_campo_api(label_text, icon, current_value))
         input_row, inp = self._linha_de_entrada_api(current_value, env_name, is_password)
         l.addLayout(input_row)
 
@@ -171,13 +166,8 @@ class ModernApisDialog(QDialog):
         parent_layout.addWidget(card)
         return inp
 
-    def _cabecalho_do_campo_api(self, label_text, icon, current_value, provider_key):
-        """Nome do campo, se ha chave configurada e, quando o provedor foi
-        removido, o selo de ocultamento com o botao que reativa.
-
-        O selo e o botao sao um par: o handler esconde o botao e troca a cor do
-        selo ao reativar, entao vao juntos.
-        """
+    def _cabecalho_do_campo_api(self, label_text, icon, current_value):
+        """Nome do campo e se ha chave configurada."""
         h_row = QHBoxLayout()
 
         lbl_head = QLabel(f"{icon}  {label_text}")
@@ -191,40 +181,7 @@ class ModernApisDialog(QDialog):
         h_row.addStretch()
         h_row.addWidget(lbl_st)
 
-        if provider_key and is_servidor_removido(provider_key):
-            lbl_rem, btn_res = self._selo_de_servidor_removido(provider_key)
-            h_row.addWidget(lbl_rem)
-            h_row.addWidget(btn_res)
-
         return h_row
-
-    def _selo_de_servidor_removido(self, provider_key):
-        """O selo "Oculto da lista" e o botao que restaura o provedor.
-
-        Devolve os dois para quem os coloca na linha: um QHBoxLayout aninhado
-        aqui dentro acrescentaria um container com margens proprias e mudaria
-        a geometria do cabecalho.
-        """
-        lbl_rem = QLabel("○ Oculto da lista")
-        lbl_rem.setFont(QFont("Sans Serif", 8, QFont.Weight.Bold))
-        lbl_rem.setStyleSheet("color: #f87171; background: #450a0a; border-radius: 4px; padding: 2px 6px;")
-
-        btn_res = QPushButton("🔄 Reativar")
-        btn_res.setProperty("class", "ActionChip")
-        btn_res.setCursor(Qt.CursorShape.PointingHandCursor)
-
-        def _res_prov(_checked, pk=provider_key, lr=lbl_rem, br=btn_res):
-            # O `_checked` nao e opcional: `clicked` emite um bool, e sem um
-            # primeiro parametro posicional o PyQt o entrega em `pk` — o botao
-            # restaurava o provedor de chave `False`.
-            restaurar_servidor_provedor(pk)
-            lr.setText("● Reativado")
-            lr.setStyleSheet("color: #4ade80; background: #14532d; border-radius: 4px; padding: 2px 6px;")
-            br.setVisible(False)
-            self.keys_saved.emit()
-
-        btn_res.clicked.connect(_res_prov)
-        return lbl_rem, btn_res
 
     def _linha_de_entrada_api(self, current_value, env_name, is_password):
         """O campo, o olho que mostra a chave e o X que limpa.

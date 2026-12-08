@@ -77,8 +77,8 @@ class TestUtils(unittest.TestCase):
             remover_modelo_provedor,
         )
         modelos = obter_modelos_provedor("G4F")
-        self.assertIn("gpt-4o-mini", modelos)
-        self.assertIn("gpt-4o", modelos)
+        self.assertIn("gpt-4", modelos)
+        self.assertNotIn("gpt-4o-mini", modelos)
 
         # Adicionar modelo customizado
         adicionar_modelo_provedor("G4F", "test-g4f-custom-model")
@@ -89,31 +89,6 @@ class TestUtils(unittest.TestCase):
         self.assertTrue(remover_modelo_provedor("G4F", "test-g4f-custom-model"))
         modelos_apos_rem = obter_modelos_provedor("G4F")
         self.assertNotIn("test-g4f-custom-model", modelos_apos_rem)
-
-    def test_normalizar_prompt_enviado(self):
-        from agente.utils import normalizar_prompt_enviado
-        # Parágrafo contínuo quebrado visualmente na tela
-        texto_wrap = "Como funciona o sistema de roteamento\ndo OpenRouter quando usamos\no endpoint gratuito?"
-        self.assertEqual(
-            normalizar_prompt_enviado(texto_wrap),
-            "Como funciona o sistema de roteamento do OpenRouter quando usamos o endpoint gratuito?"
-        )
-
-        # Bloco de código com quebras intencionais deve ser preservado
-        texto_code = "Veja o código:\n```python\ndef foo():\n    return True\n```"
-        self.assertEqual(normalizar_prompt_enviado(texto_code), texto_code)
-
-        # Lista com itens deve ser preservada
-        texto_lista = "Pontos:\n- Item 1\n- Item 2"
-        self.assertEqual(normalizar_prompt_enviado(texto_lista), texto_lista)
-
-    def test_parse_indices_multiplos(self):
-        from agente.menu_config import parse_indices_multiplos
-        self.assertEqual(parse_indices_multiplos("1", 5), [0])
-        self.assertEqual(parse_indices_multiplos("1 2 3", 5), [0, 1, 2])
-        self.assertEqual(parse_indices_multiplos("1, 3, 5", 5), [0, 2, 4])
-        self.assertEqual(parse_indices_multiplos("1-3 5", 5), [0, 1, 2, 4])
-        self.assertEqual(parse_indices_multiplos("99 abc", 5), [])
 
     def test_custom_servers_openrouter(self):
         from agente.providers_manager import (
@@ -174,19 +149,6 @@ class TestUtils(unittest.TestCase):
         self.assertIn('>Wikipedia</a>', html_out)
 
 
-    def test_comando_novo_chat(self):
-        from agente.sessions.command_handlers import handle_novo_chat
-        # Sem argumentos gera sessão com prefixo chat_
-        hm1 = handle_novo_chat("/novo")
-        self.assertTrue(hm1.sessao.startswith("chat_"))
-        self.assertEqual(hm1.contagem_conversas(), 0)
-
-        # Com nome explícito
-        hm2 = handle_novo_chat("/novo novo_topico")
-        self.assertEqual(hm2.sessao, "novo_topico")
-        self.assertEqual(hm2.contagem_conversas(), 0)
-
-
     def test_single_instance_toggle_method(self):
         _requer_qt()
         from agente.ui.gui_app import MetisMainWindow
@@ -220,29 +182,6 @@ class TestUtils(unittest.TestCase):
         self.assertEqual(g4.model, "claude-3.5-sonnet")
         self.assertIn("claude-3.5-sonnet", g4.nome_provedor)
 
-    def test_handle_modelo_command(self):
-        from agente.sessions.command_handlers import handle_modelo
-        from agente.services.ollama_service import OllamaService
-        from agente.services.gemini_service import GeminiService
-        from agente.services.groq_service import GroqService
-
-        srv = OllamaService()
-
-        # Altera para Gemini com modelo específico
-        srv_gem = handle_modelo(srv, "/modelo gemini gemini-1.5-pro")
-        self.assertIsInstance(srv_gem, GeminiService)
-        self.assertEqual(srv_gem.model, "gemini-1.5-pro")
-
-        # Altera para Groq com modelo específico
-        srv_grq = handle_modelo(srv_gem, "/modelo groq llama-3.1-8b-instant")
-        self.assertIsInstance(srv_grq, GroqService)
-        self.assertEqual(srv_grq.model, "llama-3.1-8b-instant")
-
-        # Altera diretamente digitando o nome do modelo
-        srv_oll = handle_modelo(srv_grq, "/modelo gemini-2.0-flash")
-        self.assertIsInstance(srv_oll, GeminiService)
-        self.assertEqual(srv_oll.model, "gemini-2.0-flash")
-
     def test_theme_manager(self):
         from agente.ui.theme_manager import (
             get_available_themes,
@@ -272,27 +211,11 @@ class TestUtils(unittest.TestCase):
         # Restaura para metis_oracle
         set_theme_preference("theme_id", "metis_oracle")
 
-    def test_obter_servico_padrao_custom_prefix(self):
-        from agente import config
-        from agente.main import obter_servico_padrao
-        original = getattr(config, "DEFAULT_PROVIDER", "")
-        try:
-            with patch("agente.models.custom.load_config", return_value=_CONFIG_COM_SERVIDORES):
-                config.DEFAULT_PROVIDER = "custom:openrouter"
-                servico = obter_servico_padrao()
-                self.assertIn("OPENROUTER", servico.nome_provedor.upper())
-
-                config.DEFAULT_PROVIDER = "openrouter"
-                servico2 = obter_servico_padrao()
-                self.assertIn("OPENROUTER", servico2.nome_provedor.upper())
-        finally:
-            config.DEFAULT_PROVIDER = original
-
     def test_tool_executor_type_error(self):
         from agente.services.tool_executor import executar_tool
         # chamar ler_arquivo com tipo inválido de argumento
         resultado = executar_tool("ler_arquivo", {"caminho_inexistente_invalido_arg": 123})
-        self.assertTrue(resultado.startswith("Erro nos argumentos da ferramenta 'ler_arquivo':"))
+        self.assertTrue(resultado.startswith("Erro nos argumentos de 'ler_arquivo':"), resultado)
 
     def test_base_process_tool_calls_map_invalid_json(self):
         from agente.services.base import process_tool_calls_map

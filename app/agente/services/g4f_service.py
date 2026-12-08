@@ -1,23 +1,38 @@
 from agente import config
 from agente.services.base import BaseService
 
+G4F_DEFAULT_MODEL = "gpt-4"
+G4F_AVAILABLE_MODELS = (G4F_DEFAULT_MODEL,)
+G4F_LEGACY_MODELS = {"gpt-4o-mini", "gpt-4o"}
+
 MODELOS_DISPONIVEIS = {
-    "1": ("gpt-4o-mini", "GPT-4o Mini (OpenAI Nuvem Gratuita)"),
-    "2": ("gpt-4o", "GPT-4o Completo (OpenAI Nuvem Gratuita)")
+    "1": (G4F_DEFAULT_MODEL, "GPT-4 (Yqcloud)")
 }
 
 
+def _normalizar_modelo(model: str = None) -> str:
+    model = (model or getattr(config, "G4F_MODEL", G4F_DEFAULT_MODEL) or G4F_DEFAULT_MODEL).strip()
+    if model in G4F_LEGACY_MODELS:
+        return G4F_DEFAULT_MODEL
+    return model
+
+
 def gerar_resposta(mensagens: list, model: str = None) -> str:
-    if not model:
-        model = getattr(config, "G4F_MODEL", "gpt-4o-mini") or "gpt-4o-mini"
+    model = _normalizar_modelo(model)
+    if model not in G4F_AVAILABLE_MODELS:
+        raise RuntimeError(
+            f"Modelo G4F não suportado: {model}. "
+            f"Modelos disponíveis: {', '.join(G4F_AVAILABLE_MODELS)}"
+        )
 
     try:
+        from g4f import Provider
         from g4f.client import Client
-    except ImportError:
+    except (ImportError, AttributeError) as exc:
         raise RuntimeError(
             "Pacote g4f não instalado ou incompatível. "
             "Se quiser usar este modo, instale com: pip install -U g4f"
-        )
+        ) from exc
 
     # Limpeza e sanitização de mensagens para compatibilidade com o g4f
     clean_messages = []
@@ -31,7 +46,7 @@ def gerar_resposta(mensagens: list, model: str = None) -> str:
             clean_messages.append({"role": role, "content": str(content)})
 
     try:
-        client = Client()
+        client = Client(provider=Provider.Yqcloud)
         max_toks = getattr(config, "MAX_OUTPUT_TOKENS", 4096)
 
         try:
@@ -61,13 +76,13 @@ def gerar_resposta(mensagens: list, model: str = None) -> str:
 class G4FService(BaseService):
     def __init__(self, model: str = None):
         super().__init__()
-        self.model = model or getattr(config, "G4F_MODEL", "gpt-4o-mini") or "gpt-4o-mini"
+        self.model = _normalizar_modelo(model)
 
     @property
     def nome_provedor(self) -> str:
         return f"G4F ({self.model})"
 
-    def gerar_resposta_stream(self, mensagens: list):
+    def gerar_resposta_stream(self, mensagens: list, max_iterations: int = 5):
         # G4F currently doesn't stream well, so we yield the full response.
         # As chamadas são síncronas e não interrompíveis no meio; se o usuário
         # abortar durante a geração, o resultado completo é descartado.

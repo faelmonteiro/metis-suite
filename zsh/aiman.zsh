@@ -65,6 +65,12 @@ Use formatação Markdown clara (títulos e blocos de código)."
         return 130
     fi
 
+    # Falha da IA: o erro já saiu no stderr; não mostra manual vazio.
+    if (( query_status != 0 )) || [[ -z "${text//[[:space:]]/}" ]]; then
+        print "\e[31m⚠️ Não foi possível gerar o manual via ${prov_label}.\e[0m" >&2
+        return 1
+    fi
+
     local dur_str=""
     if (( t_start > 0 && t_end > 0 )); then
         local dur=$(( t_end - t_start ))

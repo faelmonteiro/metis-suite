@@ -44,8 +44,8 @@ def build_dynamic_qss(*args, **kwargs) -> str:
 # `agente/gui/pages/` nunca importam de `agente/ui/`, e esta ponte e a unica
 # fronteira entre a GUI PyQt6 e o tema compartilhado com a TUI.
 def get_system_theme_colors() -> dict:
-    """Paleta de cores do tema ativo. Nome publico usado pela janela e por
-    `agente/main.py`; mantido como funcao para nao mudar a assinatura."""
+    """Paleta de cores do tema ativo. Nome publico usado pela janela; mantido
+    como funcao para nao mudar a assinatura."""
     return get_current_theme_colors()
 
 

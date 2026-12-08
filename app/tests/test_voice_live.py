@@ -1,0 +1,277 @@
+"""Sessão Gemini Live com servidor, microfone e caixa de som falsos."""
+
+import base64
+import json
+import queue
+import threading
+import time
+import unittest
+from unittest import mock
+
+from agente.services import voice_live
+from agente.services.voice_live import SessaoLive, _ferramentas_gemini, e_modelo_live
+
+QUADRO = 960  # 30 ms a 16 kHz
+
+
+class WsFalso:
+    """WebSocket: o teste põe mensagens do servidor em `entrada` e lê `enviadas`."""
+
+    def __init__(self):
+        self.entrada: "queue.Queue" = queue.Queue()
+        self.enviadas: list[dict] = []
+        self.fechado = threading.Event()
+        self.entrada.put(json.dumps({"setupComplete": {}}))
+
+    def send(self, texto):
+        self.enviadas.append(json.loads(texto))
+
+    def recv(self, timeout=None):
+        from websockets.exceptions import ConnectionClosed
+
+        try:
+            item = self.entrada.get(timeout=timeout)
+        except queue.Empty:
+            raise TimeoutError from None
+        if item is None:
+            raise ConnectionClosed(None, None)
+        return item
+
+    def close(self):
+        self.fechado.set()
+        self.entrada.put(None)
+
+    def servidor(self, **msg):
+        self.entrada.put(json.dumps(msg))
+
+    def do_tipo(self, chave):
+        return [m[chave] for m in self.enviadas if chave in m]
+
+
+class MicFalso:
+    def __init__(self):
+        self.vivo = False
+
+    def iniciar(self):
+        self.vivo = True
+
+    def ler_quadro(self):
+        time.sleep(0.005)
+        return bytes(QUADRO) if self.vivo else None
+
+    def parar(self):
+        self.vivo = False
+
+
+class SomFalso:
+    def __init__(self):
+        self.tocado = b""
+        self.paradas = 0
+
+    def tocar(self, pcm, taxa, cancelado):
+        self.tocado += pcm
+        return True
+
+    def restante(self):
+        return 0.0
+
+    def nivel_agora(self):
+        return 0.0
+
+    def parar(self):
+        self.paradas += 1
+
+
+def _audio(n=4800):
+    return {"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": base64.b64encode(bytes(n)).decode()}}
+
+
+def _esperar(cond, tempo=3.0):
+    fim = time.monotonic() + tempo
+    while time.monotonic() < fim:
+        if cond():
+            return True
+        time.sleep(0.01)
+    return False
+
+
+class TestSessaoLive(unittest.TestCase):
+    def setUp(self):
+        self.ws = WsFalso()
+        self.conexoes = [self.ws]
+        self.eventos: list[tuple] = []
+        self.som = SomFalso()
+        self.acoes_rodadas = []
+
+    def _sessao(self, **extra):
+        def executar(nome, args):
+            self.acoes_rodadas.append((nome, args))
+            return "54 GB livres"
+
+        anotar = lambda tipo: (lambda *a: self.eventos.append((tipo, *a)))  # noqa: E731
+        s = SessaoLive(
+            api_key="k", modelo="gemini-x-live", microfone=MicFalso(), reprodutor=self.som,
+            conectar=lambda *a, **k: self.conexoes.pop(0),
+            ferramentas=[{"type": "function", "function": {
+                "name": "consultar_sistema", "description": "estado do PC",
+                "parameters": {"type": "object", "properties": {"o_que": {"type": "string"}}}}}],
+            executar_acao=executar,
+            ao_estado=anotar("estado"), ao_usuario=anotar("usuario"), ao_metis=anotar("metis"),
+            ao_erro=anotar("erro"), ao_frase=anotar("frase"), ao_acao=anotar("acao"),
+            **extra,
+        )
+        self.addCleanup(lambda: (s.parar(), s.aguardar(2)))
+        s.iniciar()
+        self.assertTrue(_esperar(lambda: ("estado", "ouvindo") in self.eventos))
+        return s
+
+    def _estados(self):
+        return [e[1] for e in self.eventos if e[0] == "estado"]
+
+    def test_aviso_ao_abrir_vai_como_texto_do_sistema(self):
+        self._sessao(aviso_inicial=lambda: "Antes de tudo: a bateria está em 9%.")
+        self.assertTrue(_esperar(lambda: self.ws.do_tipo("clientContent")))
+        pedido = self.ws.do_tipo("clientContent")[0]
+        self.assertTrue(pedido["turnComplete"])
+        self.assertIn("bateria está em 9%", pedido["turns"][0]["parts"][0]["text"])
+
+    def test_sem_aviso_nao_manda_nada(self):
+        self._sessao(aviso_inicial=lambda: "")
+        self.assertEqual(self.ws.do_tipo("clientContent"), [])
+
+    def test_setup_com_ferramentas_voz_e_transcricoes(self):
+        self._sessao(voz="Leda", historico=[{"role": "user", "content": "meu nome é Rafa"}])
+        setup = self.ws.do_tipo("setup")[0]
+        self.assertEqual(setup["model"], "models/gemini-x-live")
+        voz = setup["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]
+        self.assertEqual(voz["voiceName"], "Leda")
+        nomes = [f["name"] for f in setup["tools"][0]["functionDeclarations"]]
+        self.assertEqual(nomes, ["consultar_sistema"])
+        self.assertIn("inputAudioTranscription", setup)
+        self.assertIn("meu nome é Rafa", setup["systemInstruction"]["parts"][0]["text"])
+
+    def test_microfone_vai_para_o_servidor(self):
+        self._sessao()
+        self.assertTrue(_esperar(lambda: len(self.ws.do_tipo("realtimeInput")) >= 3))
+        audio = self.ws.do_tipo("realtimeInput")[0]["audio"]
+        self.assertEqual(audio["mimeType"], "audio/pcm;rate=16000")
+
+    def test_turno_completo(self):
+        self._sessao()
+        self.ws.servidor(serverContent={"inputTranscription": {"text": "oi tudo"}})
+        self.ws.servidor(serverContent={"inputTranscription": {"text": " bem"}})
+        self.ws.servidor(serverContent={"modelTurn": {"parts": [_audio()]},
+                                        "outputTranscription": {"text": "Tudo ótimo. E você?"}})
+        self.ws.servidor(serverContent={"turnComplete": True})
+        self.assertTrue(_esperar(lambda: any(e[0] == "metis" for e in self.eventos)))
+        self.assertIn(("usuario", "oi tudo bem"), self.eventos)
+        self.assertIn(("metis", "Tudo ótimo. E você?", False), self.eventos)
+        self.assertEqual(len(self.som.tocado), 4800)
+        estados = self._estados()
+        self.assertEqual(estados[-2:], ["falando", "ouvindo"])
+
+    def test_ferramenta_roda_e_resultado_volta(self):
+        s = self._sessao()
+        self.ws.servidor(serverContent={"inputTranscription": {"text": "espaço no disco"}})
+        self.ws.servidor(toolCall={"functionCalls": [
+            {"id": "c1", "name": "consultar_sistema", "args": {"o_que": "disco"}}]})
+        self.assertTrue(_esperar(lambda: self.ws.do_tipo("toolResponse")))
+        resposta = self.ws.do_tipo("toolResponse")[0]["functionResponses"][0]
+        self.assertEqual(resposta, {"id": "c1", "name": "consultar_sistema",
+                                    "response": {"result": "54 GB livres"}})
+        self.assertEqual(self.acoes_rodadas, [("consultar_sistema", {"o_que": "disco"})])
+        self.assertIn("pensando", self._estados())
+        self.assertEqual(s.historico[0], {"role": "user", "content": "espaço no disco"})
+
+    def test_interromper_descarta_o_resto(self):
+        s = self._sessao()
+        self.ws.servidor(serverContent={"modelTurn": {"parts": [_audio()]},
+                                        "outputTranscription": {"text": "Era uma vez"}})
+        self.assertTrue(_esperar(lambda: "falando" in self._estados()))
+        s.interromper()
+        self.ws.servidor(serverContent={"modelTurn": {"parts": [_audio(9600)]}})
+        self.ws.servidor(serverContent={"turnComplete": True})
+        self.ws.servidor(serverContent={"modelTurn": {"parts": [_audio(2000)]}})  # turno novo
+        self.assertTrue(_esperar(lambda: len(self.som.tocado) == 4800 + 2000))
+        self.assertIn(("metis", "Era uma vez", True), self.eventos)
+
+    def test_mudo_avisa_fim_do_audio_e_para_de_mandar(self):
+        s = self._sessao()
+        s.silenciar(True)
+        self.assertTrue(_esperar(lambda: any("audioStreamEnd" in m for m in self.ws.do_tipo("realtimeInput"))))
+        antes = len(self.ws.do_tipo("realtimeInput"))
+        time.sleep(0.1)
+        self.assertEqual(len(self.ws.do_tipo("realtimeInput")), antes)
+
+    def test_reconecta_com_handle_depois_do_goaway(self):
+        segundo = WsFalso()
+        self.conexoes.append(segundo)
+        self._sessao()
+        self.ws.servidor(sessionResumptionUpdate={"resumable": True, "newHandle": "h-123"})
+        self.ws.servidor(goAway={"timeLeft": "1s"})
+        self.ws.close()
+        self.assertTrue(_esperar(lambda: segundo.do_tipo("setup")))
+        self.assertEqual(segundo.do_tipo("setup")[0]["sessionResumption"], {"handle": "h-123"})
+        self.assertNotIn(("estado", "encerrado"), self.eventos)
+
+    def test_recusa_no_setup_vira_erro(self):
+        self.ws.entrada = queue.Queue()
+        self.ws.entrada.put(json.dumps({"error": "modelo não existe"}))
+        s = SessaoLive(api_key="k", modelo="x-live", microfone=MicFalso(), reprodutor=self.som,
+                       conectar=lambda *a, **k: self.ws,
+                       ao_erro=lambda m: self.eventos.append(("erro", m)),
+                       ao_estado=lambda e: self.eventos.append(("estado", e)))
+        s.iniciar()
+        s.aguardar(3)
+        self.assertTrue(any(e[0] == "erro" for e in self.eventos))
+        self.assertEqual(self._estados()[-1], "encerrado")
+
+
+class TestAuxiliares(unittest.TestCase):
+    def test_e_modelo_live(self):
+        for m in ["gemini-3.8-live", "gemini-4-live", "gemini-3.1-flash-live-preview",
+                  "gemini-2.5-flash-native-audio-latest"]:
+            self.assertTrue(e_modelo_live(m), m)
+        for m in ["gemini-flash-lite-latest", "lfm3-audio:2b", "", "gpt-oss-120b"]:
+            self.assertFalse(e_modelo_live(m), m)
+
+    def test_ferramentas_sem_parametros_nao_mandam_schema_vazio(self):
+        f = _ferramentas_gemini([{"type": "function", "function": {
+            "name": "desfazer", "description": "d", "parameters": {"type": "object", "properties": {}}}}])
+        self.assertEqual(f, [{"functionDeclarations": [{"name": "desfazer", "description": "d"}]}])
+        self.assertEqual(_ferramentas_gemini([]), [])
+
+
+class TestEscolhaDaSessao(unittest.TestCase):
+    SERVIDOR = {"id": "gemini", "nome": "Gemini", "api_key": "chave",
+                "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+                "modelos": ["gemini-3.8-live", "gemini-flash-lite-latest"]}
+
+    def _criar(self, cerebro, servidor=None):
+        from agente.services.voice_service import criar_sessao_do_config
+
+        papeis = {"ouvido": {"servidor": "ollama", "modelo": "lfm3-audio:2b"},
+                  "cerebro": cerebro, "voz": {"servidor": "ollama", "modelo": "lfm3-audio:2b"}}
+        with mock.patch("agente.acoes.base.definir_cerebro") as definir:
+            s = criar_sessao_do_config(papeis=papeis, buscar_servidor=lambda _id: servidor or self.SERVIDOR)
+        return s, definir
+
+    def test_modelo_live_cria_sessao_live(self):
+        s, definir = self._criar({"servidor": "gemini", "modelo": "gemini-3.8-live"})
+        self.assertIsInstance(s, SessaoLive)
+        self.assertEqual(s.voz, voice_live.VOZ_LIVE_PADRAO)
+        self.assertTrue(s.ferramentas)
+        self.assertEqual(definir.call_args[0][0].modelo, "gemini-flash-lite-latest")
+
+    def test_modelo_comum_continua_classico(self):
+        s, _ = self._criar({"servidor": "gemini", "modelo": "gemini-flash-lite-latest"})
+        self.assertNotIsInstance(s, SessaoLive)
+
+    def test_live_fora_do_gemini_avisa(self):
+        outro = dict(self.SERVIDOR, base_url="https://api.groq.com/openai/v1")
+        with self.assertRaises(RuntimeError):
+            self._criar({"servidor": "groq", "modelo": "algum-live"}, outro)
+
+
+if __name__ == "__main__":
+    unittest.main()

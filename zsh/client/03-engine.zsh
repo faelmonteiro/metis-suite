@@ -10,7 +10,7 @@ _ai_get_current_provider_info() {
 
   local conf_file="${METIS_CONFIG_DIR:-$HOME/.config/metis}/.fix_ia_selected"
   local last_file="${METIS_CONFIG_DIR:-$HOME/.config/metis}/.last_provider"
-  local raw_conf raw_last selected=""
+  local raw_conf raw_last selected="" custom_id=""
 
   raw_conf="$(_ai_trim "$(cat "$conf_file" 2>/dev/null)")"
   raw_last="$(_ai_trim "$(cat "$last_file" 2>/dev/null)")"
@@ -31,16 +31,25 @@ _ai_get_current_provider_info() {
       *NVIDIA*) selected="NVIDIA" ;;
       *OpenRouter*) selected="OPENROUTER" ;;
       *Web*|*G4F*) selected="G4F" ;;
-      *Ollama*) selected="OLLAMA" ;;
+      *Ollama*|*Local*) selected="OLLAMA" ;;
+      "API: "*)
+        # Servidor personalizado salvo pelo Ctrl+G (ex.: "API: deepseek").
+        # Antes caía no Ollama sem avisar; agora vai para o api_ask.py,
+        # que procura o servidor em custom_servers do config do Metis.
+        custom_id="$(_ai_trim "${raw_conf#API: }")"
+        if [[ -n "$custom_id" ]]; then
+          selected="CUSTOM"
+        else
+          selected="OLLAMA"
+        fi
+        ;;
       *) selected="OLLAMA" ;;
     esac
   fi
 
   # Busca modelo ativo do provedor via Python CLI (lê do config canônico)
   local py_bin="$(_ai_get_python)"
-  local zsh_ai_dir="${ZSH_AI_DIR:-$HOME/.local/share/metis/zsh}"
-  local manage_script="$zsh_ai_dir/manage_models.py"
-  [[ ! -f "$manage_script" && -f "$HOME/.ZSH/ai/manage_models.py" ]] && manage_script="$HOME/.ZSH/ai/manage_models.py"
+  local manage_script="${ZSH_AI_DIR:-$HOME/.local/share/metis/zsh}/manage_models.py"
   local active_model=""
 
   if [[ -n "$py_bin" && -f "$manage_script" ]]; then
@@ -51,6 +60,7 @@ _ai_get_current_provider_info() {
       OPENROUTER) active_model="$("$py_bin" "$manage_script" get_active "OpenRouter" 2>/dev/null)" ;;
       G4F) active_model="$("$py_bin" "$manage_script" get_active "G4F" 2>/dev/null)" ;;
       OLLAMA) active_model="$("$py_bin" "$manage_script" get_active "Ollama" 2>/dev/null)" ;;
+      CUSTOM) active_model="$("$py_bin" "$manage_script" get_active "$custom_id" 2>/dev/null)" ;;
     esac
   fi
 
@@ -79,6 +89,16 @@ _ai_get_current_provider_info() {
       AI_ACTIVE_PROVIDER="G4F"
       AI_ACTIVE_MODEL="${active_model:-${G4F_MODEL:-gpt-4o}}"
       AI_ACTIVE_LABEL="Web G4F (${AI_ACTIVE_MODEL})"
+      ;;
+    CUSTOM)
+      AI_ACTIVE_PROVIDER="${(U)custom_id}"
+      local custom_model_var="${(U)custom_id//[^A-Za-z0-9]/_}_MODEL"
+      AI_ACTIVE_MODEL="${active_model:-${(P)custom_model_var}}"
+      if [[ -n "$AI_ACTIVE_MODEL" ]]; then
+        AI_ACTIVE_LABEL="${custom_id} (${AI_ACTIVE_MODEL})"
+      else
+        AI_ACTIVE_LABEL="${custom_id}"
+      fi
       ;;
     *)
       AI_ACTIVE_PROVIDER="OLLAMA"

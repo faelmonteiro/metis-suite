@@ -2,12 +2,11 @@
 
 A impressao digital em `tests/gui_dialogos/` garante que a arvore de widgets
 continua igual. Nao diz nada sobre o que os botoes *fazem*, e neste cartao ha
-tres acoes com efeito real: reativar um provedor removido (escreve no
-registro de provedores e emite `keys_saved`), alternar a visibilidade da chave e
-limpar o campo.
+duas acoes com efeito real: alternar a visibilidade da chave e limpar o campo.
 
-O selo de reativacao foi extraido de `_add_api_field` justamente para ficar
-testavel; se ele voltar para dentro do construtor, estes testes falham por
+O selo de reativacao de provedor removido foi removido junto com o comando
+`/restaurar`: toda exclusao e permanente, entao nao ha mais provedor oculto
+para reativar. Se ele voltar por qualquer caminho, os testes daqui falham por
 `AttributeError`, o que e o aviso de que a emenda se perdeu.
 """
 
@@ -23,7 +22,6 @@ _APP = None
 # depender de `__globals__` do modulo testado.
 _TEXTO_BOTAO_OLHO = "👁️"
 _TEXTO_BOTAO_LIMPAR = "✕"
-_TEXTO_BOTAO_REATIVAR = "🔄 Reativar"
 _STATUS_SEM_CHAVE = "○ Não configurada"
 
 
@@ -89,10 +87,8 @@ class TestCartaoDeChave(unittest.TestCase):
         self.env.start()
         self.addCleanup(self.env.stop)
 
-    def _abrir(self, removido=False):
-        with mock.patch("agente.gui.dialogs.apis.is_servidor_removido",
-                        return_value=removido):
-            dlg = _dialogo()
+    def _abrir(self):
+        dlg = _dialogo()
         self.addCleanup(dlg.deleteLater)
         return dlg
 
@@ -161,69 +157,15 @@ class TestCartaoDeChave(unittest.TestCase):
                 "que nao tem seletor no QSS",
             )
 
-    # --- selo de servidor removido ------------------------------------------
-
-    def test_sem_servidor_removido_nao_ha_botao_reativar(self):
-        dlg = self._abrir(removido=False)
-        self.assertIsNone(_botao(dlg, _TEXTO_BOTAO_REATIVAR))
-
-    def test_servidor_removido_mostra_o_selo(self):
-        dlg = self._abrir(removido=True)
-        self.assertIsNotNone(_botao(dlg, _TEXTO_BOTAO_REATIVAR),
-                             "provedor removido não mostrou o botão de reativar")
-        self.assertTrue(any("Oculto da lista" in t for t in _rotulos(dlg)))
-
-    def test_reativar_chama_o_registro_e_emite(self):
-        """O botão escreve no registro de provedores e avisa a janela.
-
-        `keys_saved` e o que faz a janela recarregar a lista. Sem a emissao o
-        provedor voltava no disco e nao na tela, e o usuario clicava de novo
-        sem efeito.
-        """
-        dlg = self._abrir(removido=True)
-        recebidos = []
-        dlg.keys_saved.connect(lambda: recebidos.append(1))
-        botao = _botao(dlg, _TEXTO_BOTAO_REATIVAR)
-        with mock.patch("agente.gui.dialogs.apis.restaurar_servidor_provedor") as restaura:
-            botao.click()
-        restaura.assert_called_once_with("gemini")
-        self.assertEqual(recebidos, [1], "keys_saved não foi emitido")
-
-    def test_reativar_marca_o_selo(self):
-        dlg = self._abrir(removido=True)
-        botao = _botao(dlg, _TEXTO_BOTAO_REATIVAR)
-        with mock.patch("agente.gui.dialogs.apis.restaurar_servidor_provedor"):
-            botao.click()
-        self.assertTrue(any("Reativado" in t for t in _rotulos(dlg)),
-                        "o selo não mudou para Reativado")
-
-    def test_reativar_troca_a_cor_do_selo(self):
-        """A cor e o unico sinal quando o texto ja foi reescrito.
-
-        O verde sobre fundo escuro e o que diz "voltou"; se voltar para o
-        vermelho, o selo mente.
-        """
-        from PyQt6.QtWidgets import QLabel
-
-        dlg = self._abrir(removido=True)
-        botao = _botao(dlg, _TEXTO_BOTAO_REATIVAR)
-        with mock.patch("agente.gui.dialogs.apis.restaurar_servidor_provedor"):
-            botao.click()
-        alvo = [l for l in dlg.findChildren(QLabel) if "Reativado" in l.text()]
-        self.assertTrue(alvo, "selo não encontrado")
-        self.assertIn("#4ade80", alvo[0].styleSheet())
-
     # --- status configurado -------------------------------------------------
 
     def test_sem_chave_o_status_diz_nao_configurada(self):
-        dlg = self._abrir(removido=False)
+        dlg = self._abrir()
         self.assertIn(_STATUS_SEM_CHAVE, _rotulos(dlg))
 
     def test_com_chave_o_status_diz_configurada(self):
         with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "sk-teste"}):
-            with mock.patch("agente.gui.dialogs.apis.is_servidor_removido",
-                            return_value=False):
-                dlg = _dialogo()
+            dlg = _dialogo()
             self.addCleanup(dlg.deleteLater)
         self.assertIn("● Configurada", _rotulos(dlg))
 

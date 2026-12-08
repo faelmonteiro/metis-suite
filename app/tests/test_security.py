@@ -14,9 +14,12 @@ class TestSecurity(unittest.TestCase):
         env_p.start()
         self.addCleanup(env_p.stop)
 
-    def test_bloqueia_sudo(self):
+    def test_sudo_nao_e_bloqueado_mas_pede_confirmacao(self):
+        # sudo pede confirmação (mesma regra do zsh e do Metis Screen).
+        from agente.services.tools_defs import nivel_risco
         ok, _ = validar_comando_seguro("sudo ls")
-        self.assertFalse(ok)
+        self.assertTrue(ok)
+        self.assertEqual(nivel_risco("sudo ls")[0], "confirmar")
 
     def test_bloqueia_rm_root(self):
         ok, _ = validar_comando_seguro("rm -rf /")
@@ -46,24 +49,23 @@ class TestSecurity(unittest.TestCase):
 
     def test_cria_backup_editar_arquivo(self):
         import tempfile
-        from agente.services import tools_defs
-        
-        tools_defs.AUTO_APPROVE_MODE = True
+        from agente.acoes import textos
+
         with tempfile.NamedTemporaryFile(mode="w", dir=str(Path.cwd()), delete=False, suffix=".txt") as f:
             f.write("linha 1\nlinha 2 original\nlinha 3\n")
             temp_path = f.name
 
         try:
-            res = tools_defs.editar_arquivo(temp_path, "linha 2 original", "linha 2 editada")
-            self.assertIn("editado com sucesso", res)
-            
+            res = textos.editar_arquivo(temp_path, "linha 2 original", "linha 2 editada")
+            self.assertIn("editado", res)
+            self.assertIn("linha 2 editada", Path(temp_path).read_text(encoding="utf-8"))
+
             backup_path = Path(temp_path).with_suffix(Path(temp_path).suffix + ".bak")
             self.assertTrue(backup_path.exists(), "O arquivo .bak de backup não foi criado")
             with open(backup_path, "r", encoding="utf-8") as bf:
                 self.assertIn("linha 2 original", bf.read())
             backup_path.unlink(missing_ok=True)
         finally:
-            tools_defs.AUTO_APPROVE_MODE = False
             Path(temp_path).unlink(missing_ok=True)
 
 
@@ -75,8 +77,10 @@ class TestSecurity(unittest.TestCase):
         self.assertEqual(normalizar_comando('`uptime`'), "uptime")
 
     def test_ler_arquivo_bloqueia_pasta_sensivel(self):
-        from agente.services.tools_defs import ler_arquivo
-        res = ler_arquivo("~/.ssh/id_rsa")
+        from agente import acoes
+        res = acoes.executar("ler_arquivo", {"caminho": "~/.ssh/id_rsa"})
+        self.assertIn("Acesso negado", res)
+        res = acoes.executar("escrever_arquivo", {"caminho": "~/.ssh/authorized_keys", "conteudo": "x"})
         self.assertIn("Acesso negado", res)
 
     def test_auto_approve_por_thread_nao_vaza(self):
@@ -113,23 +117,30 @@ class TestSecurity(unittest.TestCase):
             if "AUTO_APPROVE_MODE" in vars(tools_defs):
                 del tools_defs.AUTO_APPROVE_MODE
 
-    def test_escrita_negada_sem_auto_approve_e_sem_stdin(self):
-        import io
-        import sys
+    def test_escrita_pode_ser_desfeita(self):
+        """Escrever acontece na hora e guarda como voltar (em vez de perguntar)."""
         import tempfile
-        from pathlib import Path
-        from agente.services import tools_defs
+        from agente.acoes import base, textos
 
-        stdin_original = sys.stdin
-        sys.stdin = io.StringIO("")  # sem isatty() -> confirmação devolve False (como no GUI)
-        try:
-            with tempfile.TemporaryDirectory(dir=".") as d:
-                alvo = Path(d) / "novo_m3.txt"
-                res = tools_defs.escrever_arquivo(str(alvo), "conteudo")
-                self.assertIn("Ação negada", res)
-                self.assertFalse(alvo.exists())
-        finally:
-            sys.stdin = stdin_original
+        base.limpar_desfazer()
+        with tempfile.TemporaryDirectory(dir=".") as d:
+            novo = Path(d) / "novo_m3.txt"
+            textos.escrever_arquivo(str(novo), "conteudo")
+            self.assertTrue(novo.exists())
+            base.desfazer_ultima()
+            self.assertFalse(novo.exists(), "desfazer não apagou o arquivo criado")
+
+            velho = Path(d) / "velho.txt"
+            velho.write_text("original", encoding="utf-8")
+            textos.escrever_arquivo(str(velho), "substituido")
+            base.desfazer_ultima()
+            self.assertEqual(velho.read_text(encoding="utf-8"), "original")
+
+    def test_escrita_fora_da_home_negada(self):
+        from agente import acoes
+        res = acoes.executar("escrever_arquivo", {"caminho": "/etc/metis_teste.txt", "conteudo": "x"})
+        self.assertIn("Acesso negado", res)
+        self.assertFalse(Path("/etc/metis_teste.txt").exists())
 
     def test_bloqueia_exec_indireta_python_c(self):
         ok, _ = validar_comando_seguro("cat x; python3 -c 'import os; os.system(\"whoami\")'")

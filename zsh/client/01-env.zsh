@@ -88,9 +88,9 @@ _ai_reload_provider_state() {
 _ai_save_provider_state() {
   local prov="$(_ai_trim "$1")"
   local zsh_ai_dir="${ZSH_AI_DIR:-$HOME/.local/share/metis/zsh}"
-  local file="${METIS_CONFIG_DIR:-$HOME/.config/metis}/.fix_ia_selected"
-  local last_file="${METIS_CONFIG_DIR:-$HOME/.config/metis}/.last_provider"
   local metis_dir="${METIS_CONFIG_DIR:-$HOME/.config/metis}"
+  local file="$metis_dir/.fix_ia_selected"
+  local last_file="$metis_dir/.last_provider"
 
   mkdir -p "${file:h}" 2>/dev/null || return 1
   mkdir -p "$metis_dir" 2>/dev/null
@@ -137,6 +137,7 @@ _ai_save_provider_state() {
 
   print -r -- "$label" > "$file"
   print -r -- "$num" > "$last_file" 2>/dev/null
+  # Cópias para quem ainda lê da pasta dos módulos (instalação e ~/.ZSH/ai).
   [[ -d "$zsh_ai_dir" ]] && print -r -- "$label" > "$zsh_ai_dir/.fix_ia_selected" 2>/dev/null
   [[ -d "$zsh_ai_dir" ]] && print -r -- "$num" > "$zsh_ai_dir/.last_provider" 2>/dev/null
   [[ -d "$HOME/.ZSH/ai" ]] && print -r -- "$label" > "$HOME/.ZSH/ai/.fix_ia_selected" 2>/dev/null

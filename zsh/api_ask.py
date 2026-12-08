@@ -451,7 +451,7 @@ def main():
                 data["tools"] = TOOLS_SCHEMA
         elif provider == "NVIDIA":
             api_key = os.getenv("NVIDIA_API_KEY")
-            model = os.getenv("NVIDIA_MODEL", "meta/llama-3.1-70b-instruct")
+            model = os.getenv("NVIDIA_MODEL", "moonshotai/kimi-k3")
             url = "https://integrate.api.nvidia.com/v1/chat/completions"
             headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
             data = {"model": model, "messages": messages, "max_tokens": 4096}

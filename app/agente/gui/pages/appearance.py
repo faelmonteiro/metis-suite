@@ -131,6 +131,7 @@ class AppearanceMixin:
         right_box.setSpacing(8)
 
         right_box.addWidget(self._build_opacity_card())
+        right_box.addWidget(self._build_voice_card())
         right_box.addWidget(self._build_typography_card())
         right_box.addWidget(self._build_chat_features_card())
 
@@ -140,7 +141,26 @@ class AppearanceMixin:
         right_box.addWidget(btn_reset)
 
         right_box.addStretch()
-        return right_box
+
+        # Em janela baixa os cards nao cabem: rola em vez de espremer (antes a
+        # Tipografia ficava com os botoes achatados e a fonte cortada).
+        container = QWidget()
+        container.setObjectName("AppearanceRightContainer")
+        container.setStyleSheet("#AppearanceRightContainer { background: transparent; }")
+        right_box.setContentsMargins(0, 0, 4, 0)
+        container.setLayout(right_box)
+        self.appearance_right_scroll = QScrollArea()
+        self.appearance_right_scroll.setWidgetResizable(True)
+        self.appearance_right_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.appearance_right_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.appearance_right_scroll.setStyleSheet("QScrollArea { background: transparent; }")
+        self.appearance_right_scroll.viewport().setAutoFillBackground(False)
+        self.appearance_right_scroll.setWidget(container)
+
+        coluna = QVBoxLayout()
+        coluna.setContentsMargins(0, 0, 0, 0)
+        coluna.addWidget(self.appearance_right_scroll)
+        return coluna
 
     def _build_opacity_card(self):
         """Efeitos de janela: opacidade, slider e borda com brilho."""
@@ -181,6 +201,56 @@ class AppearanceMixin:
         l_win.addWidget(self.chk_glow)
 
         return card_window
+
+    def _build_voice_card(self):
+        """Metis Voice: opacidade do holograma da voz rapida (Super+Shift+V)."""
+        from agente.gui.widgets.voice_quick import OPACIDADE_MINIMA, _opacidade_salva
+
+        card = QFrame()
+        card.setProperty("class", "ThemeCard")
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(12, 10, 12, 10)
+        lay.setSpacing(6)
+
+        titulo = QLabel("🎙️ METIS VOICE (VOZ RÁPIDA)")
+        titulo.setFont(QFont("Sans Serif", 9, QFont.Weight.Bold))
+        titulo.setStyleSheet("color: #f0a85d; background: transparent;")
+        lay.addWidget(titulo)
+
+        linha = QHBoxLayout()
+        rotulo = QLabel("Opacidade da Metis:")
+        rotulo.setFont(QFont("Sans Serif", 9, QFont.Weight.Bold))
+        rotulo.setStyleSheet("color: #cbd5e1; background: transparent;")
+        linha.addWidget(rotulo)
+        atual = max(OPACIDADE_MINIMA, min(100, _opacidade_salva()))
+        self.lbl_voice_opacity_val = QLabel(f"{atual}%")
+        self.lbl_voice_opacity_val.setFont(QFont("Monospace", 9, QFont.Weight.Bold))
+        self.lbl_voice_opacity_val.setStyleSheet("color: #67e8f9; background: transparent;")
+        linha.addWidget(self.lbl_voice_opacity_val)
+        linha.addStretch()
+        lay.addLayout(linha)
+
+        self.slider_voice_opacity = QSlider(Qt.Orientation.Horizontal)
+        self.slider_voice_opacity.setRange(OPACIDADE_MINIMA, 100)
+        self.slider_voice_opacity.setValue(atual)
+        self.slider_voice_opacity.valueChanged.connect(self.on_voice_opacity_changed)
+        lay.addWidget(self.slider_voice_opacity)
+
+        dica = QLabel("A janelinha do Super+Shift+V. As legendas continuam legíveis.")
+        dica.setWordWrap(True)
+        dica.setFont(QFont("Sans Serif", 8))
+        dica.setStyleSheet("color: #94a3b8; background: transparent;")
+        lay.addWidget(dica)
+        return card
+
+    def on_voice_opacity_changed(self, val: int):
+        from agente.gui.widgets.voice_quick import PREF_OPACIDADE
+
+        self.lbl_voice_opacity_val.setText(f"{val}%")
+        set_theme_preference(PREF_OPACIDADE, val)
+        janela = getattr(self, "voice_quick", None)
+        if janela is not None:  # aberta agora: muda na hora
+            janela.definir_opacidade(val)
 
     def _build_typography_card(self):
         """Tamanho do texto (chips) e familia da fonte (combo)."""
@@ -384,6 +454,8 @@ class AppearanceMixin:
         set_theme_preference("copy_btn_enabled", True)
         if hasattr(self, "slider_opacity"):
             self.slider_opacity.setValue(98)
+        if hasattr(self, "slider_voice_opacity"):
+            self.slider_voice_opacity.setValue(100)
         if hasattr(self, "chk_glow"):
             self.chk_glow.setChecked(True)
         if hasattr(self, "chk_copy_code"):

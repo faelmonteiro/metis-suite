@@ -14,14 +14,41 @@ import pytest
 
 _MISSING = object()
 
+# O .env da máquina NÃO entra nos testes: agente.config o carrega com
+# override=True, e o provedor/modelos/SearXNG de quem roda a suíte iam parar
+# nas impressões digitais da GUI (que quebravam ao trocar de modelo).
+try:
+    import dotenv
+
+    dotenv.load_dotenv = lambda *a, **k: False
+except ImportError:
+    pass
+
 # Diretório isolado por sessão — criado antes de QUALQUER import de agente.*
 _TEST_CONFIG_DIR = Path(tempfile.mkdtemp(prefix="metis-test-config-"))
 
+# Escolhas de quem roda a suíte (provedor, modelos, SearXNG...) podem estar
+# EXPORTADAS no shell (o VS Code e alguns shells carregam o .env): fora com
+# elas, senão viram parte das impressões digitais da GUI.
+for _nome in list(os.environ):
+    if _nome.endswith("_MODEL") or _nome in {
+        "DEFAULT_PROVIDER", "DEFAULT_PROVIDER_MODEL", "SEARXNG_URL", "MAX_SEARCH_RESULTS",
+        "SEARCH_TIMEOUT", "SYSTEM_PROMPT",
+    }:
+        del os.environ[_nome]
+
+# Qt sem janelas de verdade, SEMPRE: com QT_QPA_PLATFORM=wayland exportado no
+# shell, os testes abriam janelas no compositor (o Hyprland as encaixava em
+# mosaico e as medidas das impressões digitais mudavam a cada rodada).
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
+
 os.environ.setdefault("METIS_CONFIG_DIR", str(_TEST_CONFIG_DIR))
-os.environ.setdefault("GROQ_API_KEY", "test-key-groq")
-os.environ.setdefault("GEMINI_API_KEY", "test-key-gemini")
-os.environ.setdefault("NVIDIA_API_KEY", "test-key-nvidia")
-os.environ.setdefault("OPENROUTER_API_KEY", "test-key-openrouter")
+# Chaves fictícias SEMPRE (não setdefault): uma chave real exportada no shell
+# faria um teste esquecido de mock falar com a API de verdade.
+os.environ["GROQ_API_KEY"] = "test-key-groq"
+os.environ["GEMINI_API_KEY"] = "test-key-gemini"
+os.environ["NVIDIA_API_KEY"] = "test-key-nvidia"
+os.environ["OPENROUTER_API_KEY"] = "test-key-openrouter"
 
 _CONFIG_MODELS_PATH = _TEST_CONFIG_DIR / "config_models.json"
 if not _CONFIG_MODELS_PATH.exists():

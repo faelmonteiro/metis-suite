@@ -93,7 +93,12 @@ def _is_action_intent(mensagens: list) -> bool:
     if not last_user_msg:
         return False
 
-    return bool(_ACAO_PATTERNS.search(last_user_msg))
+    if _ACAO_PATTERNS.search(last_user_msg):
+        return True
+    # Pedidos que só as ações da Metis entendem ("abre o spotify", "lembra às 15h").
+    from agente.acoes import grupos_do_pedido
+
+    return bool(grupos_do_pedido(last_user_msg))
 
 
 # ---------------------------------------------------------------------------
@@ -134,12 +139,13 @@ class OllamaService(BaseService):
     def nome_provedor(self) -> str:
         return f"OLLAMA ({self.model})"
 
-    def gerar_resposta_stream(self, mensagens: list):
+    def gerar_resposta_stream(self, mensagens: list, max_iterations: int = 5):
         self._aborted = False
-        return gerar_resposta_stream(mensagens, model=self.model, service=self)
+        self._iterations_exhausted = False
+        return gerar_resposta_stream(mensagens, model=self.model, service=self, max_iterations=max_iterations)
 
 def gerar_resposta_stream(mensagens: list, iteration: int = 0, max_iterations: int = 5, model: str = None, service=None):
-    from agente.services.tools_defs import OPENAI_TOOLS_DECLARATION
+    from agente.services.ferramentas_chat import declaracoes_openai
 
     model_name = model or config.OLLAMA_MODEL
     formatted_messages = []
@@ -198,7 +204,7 @@ def gerar_resposta_stream(mensagens: list, iteration: int = 0, max_iterations: i
 
     if is_action:
         temp_efetiva = min(config.OLLAMA_TEMPERATURE, 0.1)
-        system_extra = "Para consultas e diagnósticos do sistema (RAM, disco, processos, janelas), chame imediatamente a ferramenta executar_comando."
+        system_extra = "Para pedidos de ação no computador, chame imediatamente a ferramenta própria (ex.: consultar_sistema, controlar_janela, controlar_som); executar_comando só quando nenhuma outra servir."
         tem_system = False
         for msg in formatted_messages:
             if msg.get("role") == "system":
@@ -223,7 +229,7 @@ def gerar_resposta_stream(mensagens: list, iteration: int = 0, max_iterations: i
 
     # Só inclui tools no payload quando a intenção é estritamente de AÇÃO
     if is_action:
-        payload["tools"] = OPENAI_TOOLS_DECLARATION
+        payload["tools"] = declaracoes_openai(mensagens)
 
     timeout = httpx.Timeout(
         connect=10.0,
@@ -311,6 +317,8 @@ def gerar_resposta_stream(mensagens: list, iteration: int = 0, max_iterations: i
 
     if function_calls_detected:
         if iteration >= max_iterations:
+            if service:
+                service._iterations_exhausted = True
             yield f"\n[Aviso: Limite de {max_iterations} execuções de ferramentas atingido para esta rodada.]\n"
             return
 

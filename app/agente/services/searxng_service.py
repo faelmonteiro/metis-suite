@@ -28,10 +28,10 @@ def _obter_urls():
 
 
 def _is_searxng_configured() -> bool:
+    # SearXNG local (http://127.0.0.1:8080) agora é considerado válido:
+    # roda nativo via systemd (searxng.service) — guarda removida em 2026-10-15.
     url = (config.SEARXNG_URL or "").strip()
     if not url:
-        return False
-    if url in {"http://127.0.0.1:8080", "http://localhost:8080"}:
         return False
     return True
 
@@ -129,33 +129,55 @@ def extrair_conteudo_url(url: str, timeout: int = 8, max_chars: int = 2000) -> s
         return ""
 
 
+# Buscadores da biblioteca `ddgs`, tentados um por vez, nesta ordem. O Brave
+# fica de fora: ele devolve links internos ("/go/v1/...") no lugar do endereço
+# do site, que o modelo repassava quebrados. Um por vez porque, com vários
+# juntos, a biblioteca às vezes descarta o que respondeu devagar quando os
+# outros falham rápido. "auto" é o último recurso (pode incluir o Brave: os
+# links sem site são descartados de qualquer jeito).
+BACKENDS_DDGS = ("yahoo", "duckduckgo", "google", "mojeek", "startpage", "auto")
+
+
+def _link_valido(url: str) -> bool:
+    return url.startswith(("http://", "https://"))
+
+
 def buscar_ddgs(query: str, max_results: int = 5) -> list[dict]:
     query = query.strip()
     if not query:
         return []
 
     try:
+        from ddgs import DDGS
+    except ImportError:
         try:
-            from ddgs import DDGS
-        except ImportError:
             from duckduckgo_search import DDGS
+        except ImportError:
+            logger.warning("Busca nativa indisponível: pacote ddgs não instalado")
+            return []
 
-        ddgs = DDGS()
-        raw_results = ddgs.text(query, max_results=max_results)
-        
-        resultados = []
-        if raw_results:
-            for r in raw_results:
-                resultados.append({
-                    "title": r.get("title", "").strip(),
-                    "url": r.get("href", "").strip(),
-                    "snippet": r.get("body", "").strip(),
-                    "engine": "DuckDuckGo",
-                })
-        return resultados
-    except Exception as e:
-        logger.warning("Falha na busca nativa DuckDuckGo: %s", e)
-        return []
+    ddgs = DDGS()
+    ultimo_erro = None
+    for backend in BACKENDS_DDGS:
+        try:
+            brutos = ddgs.text(query, max_results=max_results, backend=backend) or []
+        except Exception as e:  # noqa: BLE001 - "No results found" e afins: tenta o próximo
+            ultimo_erro = e
+            continue
+        resultados = [
+            {
+                "title": str(r.get("title", "")).strip(),
+                "url": str(r.get("href", "")).strip(),
+                "snippet": str(r.get("body", "")).strip(),
+                "engine": "DuckDuckGo",
+            }
+            for r in brutos
+            if _link_valido(str(r.get("href", "")).strip())  # sem o site: não dá para abrir nem citar
+        ]
+        if resultados:
+            return resultados
+    logger.warning("Falha na busca nativa DuckDuckGo: %s", ultimo_erro or "nenhum resultado com link")
+    return []
 
 
 def buscar_searxng_api(query: str, max_results: int = 5) -> list[dict]:
@@ -182,6 +204,8 @@ def buscar_searxng_api(query: str, max_results: int = 5) -> list[dict]:
         
         resultados = []
         for r in itens:
+            if not _link_valido(str(r.get("url", "")).strip()):
+                continue
             resultados.append({
                 "title": str(r.get("title", "")).strip(),
                 "url": str(r.get("url", "")).strip(),
