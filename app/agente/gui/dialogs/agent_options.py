@@ -12,6 +12,7 @@ from PyQt6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QPlainTextEdit,
+    QLineEdit,
 )
 
 from PyQt6.QtCore import (
@@ -300,7 +301,7 @@ class ModernAgentOptionsDialog(QDialog):
         return card_mem
 
     def _build_mcp_card(self):
-        """SEÇÃO 5: conexões MCP (liga tudo e cada servidor do mcp.json)."""
+        """SEÇÃO 5: conectores MCP (lista, adicionar, remover, manter ligado)."""
         from agente import conexoes
 
         card = QFrame()
@@ -309,53 +310,163 @@ class ModernAgentOptionsDialog(QDialog):
         lay.setContentsMargins(14, 12, 14, 12)
         lay.setSpacing(8)
 
-        titulo = QLabel("🔌  CONEXÕES MCP (SERVIÇOS DE FORA)")
+        titulo = QLabel("🔌  CONECTORES MCP (SERVIÇOS DE FORA)")
         titulo.setFont(QFont("Sans Serif", 9, QFont.Weight.Bold))
         titulo.setStyleSheet("color: #f0a85d; background: transparent;")
         lay.addWidget(titulo)
 
-        self.chk_mcp = QCheckBox("Ligar conexões MCP (MCP_ATIVO)")
+        self.chk_mcp = QCheckBox("Permitir conectores MCP (MCP_ATIVO)")
         self.chk_mcp.setChecked(bool(getattr(config, "MCP_ATIVO", False)))
         self.chk_mcp.setStyleSheet("color: #fad094; font-size: 11px; font-weight: bold;")
         lay.addWidget(self.chk_mcp)
 
-        dica = QLabel("Dá ao Metis as ferramentas de serviços como agenda, GitHub ou Notion. "
-                      "Cada servidor ligado aumenta o que vai ao modelo a cada pedido: "
-                      "deixe ligados só os que você usa.")
+        dica = QLabel("Os conectores ficam DESLIGADOS: a Metis só liga quando você pede "
+                      "(\u201cliga o GitHub\u201d) e desliga quando a conversa termina. Se o serviço "
+                      "pedir login, o navegador abre. Cadastre quantos quiser: o custo é o mesmo.")
         dica.setFont(QFont("Sans Serif", 8))
         dica.setStyleSheet("color: #64748b; background: transparent; padding-left: 20px;")
         dica.setWordWrap(True)
         lay.addWidget(dica)
 
-        self.chks_servidores_mcp = {}
-        servidores = conexoes.ler_config()
-        for nome, cfg in servidores.items():
-            chk = QCheckBox(f"{nome}  —  {cfg.get('command', '?')}")
-            chk.setChecked(conexoes.ligado(cfg))
-            chk.setStyleSheet("color: #cbd5e1; font-size: 11px; padding-left: 20px;")
-            lay.addWidget(chk)
-            self.chks_servidores_mcp[nome] = chk
-        if not servidores:
-            vazio = QLabel("Nenhum servidor ainda. Use “Editar servidores” para adicionar.")
-            vazio.setFont(QFont("Sans Serif", 8))
-            vazio.setStyleSheet("color: #94a3b8; background: transparent; padding-left: 20px;")
-            lay.addWidget(vazio)
+        self.lista_mcp = QVBoxLayout()
+        self.lista_mcp.setSpacing(4)
+        lay.addLayout(self.lista_mcp)
+        self.chks_fixos_mcp = {}
+        self.lbl_mcp_vazio = QLabel("Nenhum conector ainda: adicione abaixo.")
+        self.lbl_mcp_vazio.setFont(QFont("Sans Serif", 8))
+        self.lbl_mcp_vazio.setStyleSheet("color: #94a3b8; background: transparent; padding-left: 20px;")
+        self.lista_mcp.addWidget(self.lbl_mcp_vazio)
+        for nome, cfg in conexoes.ler_config().items():
+            self._linha_conector(nome, cfg)
+        self.lbl_mcp_vazio.setVisible(not self.chks_fixos_mcp)
+
+        novo = QHBoxLayout()
+        self.txt_mcp_nome = QLineEdit()
+        self.txt_mcp_nome.setPlaceholderText("Nome (ex.: notion)")
+        self.txt_mcp_nome.setFixedWidth(150)
+        novo.addWidget(self.txt_mcp_nome)
+        self.txt_mcp_endereco = QLineEdit()
+        self.txt_mcp_endereco.setPlaceholderText("Endereço https://... ou comando do programa")
+        novo.addWidget(self.txt_mcp_endereco, 1)
+        btn_add = QPushButton("➕ Adicionar")
+        btn_add.setProperty("class", "SecondaryBtn")
+        btn_add.clicked.connect(self._adicionar_conector)
+        novo.addWidget(btn_add)
+        lay.addLayout(novo)
+
+        self.lbl_mcp_aviso = QLabel("")
+        self.lbl_mcp_aviso.setFont(QFont("Sans Serif", 8))
+        self.lbl_mcp_aviso.setStyleSheet("color: #f87171; background: transparent;")
+        self.lbl_mcp_aviso.setWordWrap(True)
+        self.lbl_mcp_aviso.setVisible(False)
+        lay.addWidget(self.lbl_mcp_aviso)
 
         linha = QHBoxLayout()
-        btn_editar = QPushButton("📝 Editar servidores (mcp.json)")
+        btn_editar = QPushButton("📝 Editar mcp.json (avançado)")
         btn_editar.setProperty("class", "SecondaryBtn")
         btn_editar.clicked.connect(self._editar_servidores_mcp)
         linha.addWidget(btn_editar)
         linha.addStretch()
         lay.addLayout(linha)
 
-        dica2 = QLabel("Depois de editar o arquivo, feche e abra esta janela para ver a lista nova.")
-        dica2.setFont(QFont("Sans Serif", 8))
-        dica2.setStyleSheet("color: #64748b; background: transparent;")
-        dica2.setWordWrap(True)
-        lay.addWidget(dica2)
-
         return card
+
+    def _linha_conector(self, nome, cfg):
+        from agente import conexoes
+
+        linha = QWidget()
+        h = QHBoxLayout(linha)
+        h.setContentsMargins(20, 0, 0, 0)
+        rotulo = QLabel(f"{nome}  ·  {conexoes.endereco_de(cfg)}")
+        rotulo.setStyleSheet("color: #cbd5e1; font-size: 11px; background: transparent;")
+        rotulo.setToolTip(conexoes.endereco_de(cfg))
+        h.addWidget(rotulo, 1)
+        chk = QCheckBox("manter ligado")
+        chk.setChecked(conexoes.fixo(cfg))
+        chk.setToolTip("Liga junto com a conversa, sem você pedir.")
+        chk.setStyleSheet("color: #94a3b8; font-size: 10px;")
+        h.addWidget(chk)
+        chave = QPushButton("🔑")
+        chave.setToolTip("Guardar uma chave deste conector no chaveiro do sistema")
+        chave.setProperty("class", "SecondaryBtn")
+        chave.setFixedWidth(36)
+        chave.clicked.connect(lambda: self._chave_do_conector(nome))
+        h.addWidget(chave)
+        btn = QPushButton("✕")
+        btn.setToolTip("Remover o conector (e o login dele)")
+        btn.setProperty("class", "SecondaryBtn")
+        btn.setFixedWidth(32)
+        btn.clicked.connect(lambda: self._remover_conector(nome, linha))
+        h.addWidget(btn)
+        self.lista_mcp.addWidget(linha)
+        self.chks_fixos_mcp[nome] = chk
+
+    def _avisar_mcp(self, texto):
+        self.lbl_mcp_aviso.setStyleSheet("color: #f87171; background: transparent;")
+        self.lbl_mcp_aviso.setText(texto)
+        self.lbl_mcp_aviso.setVisible(bool(texto))
+
+    def _adicionar_conector(self):
+        from PyQt6.QtWidgets import QMessageBox
+
+        from agente import conexoes
+
+        try:
+            avisos = conexoes.avisos_do_endereco(self.txt_mcp_endereco.text())
+        except conexoes.ErroMCP as e:
+            self._avisar_mcp(f"Não adicionei: {e}.")
+            return
+        if avisos and QMessageBox.question(
+                self, "Conferir o conector",
+                "Antes de adicionar, confira:\n\n• " + "\n• ".join(avisos) + "\n\nAdicionar mesmo assim?"
+        ) != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            nome = conexoes.adicionar(self.txt_mcp_nome.text(), self.txt_mcp_endereco.text())
+        except conexoes.ErroMCP as e:
+            self._avisar_mcp(f"Não adicionei: {e}.")
+            return
+        self._avisar_mcp("")
+        self.txt_mcp_nome.clear()
+        self.txt_mcp_endereco.clear()
+        self._linha_conector(nome, conexoes.ler_config().get(nome) or {})
+        self.lbl_mcp_vazio.setVisible(False)
+
+    def _chave_do_conector(self, nome):
+        from agente import conexoes
+
+        cfg = conexoes.ler_config().get(nome) or {}
+        dlg = DialogoChaveConector(nome, bool(cfg.get("url")), self)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+        onde, campo, valor = dlg.resultado()
+        try:
+            conexoes.guardar_chave(nome, onde, campo, valor)
+        except conexoes.ErroMCP as e:
+            self._avisar_mcp(f"Não guardei a chave: {e}.")
+            return
+        self._avisar_mcp("")
+        self.lbl_mcp_aviso.setStyleSheet("color: #86efac; background: transparent;")
+        self.lbl_mcp_aviso.setText(f"Chave do {nome} guardada no chaveiro do sistema.")
+        self.lbl_mcp_aviso.setVisible(True)
+
+    def _remover_conector(self, nome, linha):
+        from PyQt6.QtWidgets import QMessageBox
+
+        from agente import conexoes
+
+        if QMessageBox.question(self, "Remover conector",
+                                f"Remover o conector '{nome}' e o login dele?") != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            conexoes.remover(nome)
+        except conexoes.ErroMCP as e:
+            self._avisar_mcp(f"Não removi: {e}.")
+            return
+        self.chks_fixos_mcp.pop(nome, None)
+        linha.setParent(None)
+        linha.deleteLater()
+        self.lbl_mcp_vazio.setVisible(not self.chks_fixos_mcp)
 
     def _build_especialistas_card(self):
         """SEÇÃO 6: sub-agentes (especialistas), cada um com seu modelo."""
@@ -418,7 +529,7 @@ class ModernAgentOptionsDialog(QDialog):
 
         from agente import conexoes
 
-        arquivo = conexoes.criar_exemplo()
+        arquivo = conexoes.criar_arquivo()
         try:
             subprocess.Popen(["xdg-open", str(arquivo)], stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL, start_new_session=True)
@@ -485,10 +596,13 @@ class ModernAgentOptionsDialog(QDialog):
         mcp_val = "1" if self.chk_mcp.isChecked() else "0"
         salvar_variavel_env("MCP_ATIVO", mcp_val)
         config.MCP_ATIVO = (mcp_val == "1")
-        if self.chks_servidores_mcp:
-            conexoes.salvar_ativos({n: c.isChecked() for n, c in self.chks_servidores_mcp.items()})
-        # Fecha os abertos: a próxima conversa abre de novo, já com a escolha nova.
-        conexoes.fechar_todos()
+        if self.chks_fixos_mcp:
+            try:
+                conexoes.definir_fixo({n: c.isChecked() for n, c in self.chks_fixos_mcp.items()})
+            except conexoes.ErroMCP:
+                pass
+        if not config.MCP_ATIVO:
+            conexoes.fechar_todos()
 
     def _salvar_especialistas(self):
         from agente import especialistas
@@ -506,3 +620,67 @@ class ModernAgentOptionsDialog(QDialog):
         if event.key() == Qt.Key.Key_Escape:
             self.reject()
         super().keyPressEvent(event)
+
+
+class DialogoChaveConector(QDialog):
+    """Pede a chave de um conector; ela vai para o chaveiro do sistema, nunca para o mcp.json."""
+
+    def __init__(self, conector: str, por_endereco: bool, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(f"Metis • Chave do {conector}")
+        self.setStyleSheet(build_dynamic_qss())
+        self.setMinimumWidth(460)
+        lay = QVBoxLayout(self)
+        lay.setSpacing(8)
+        info = QLabel("A chave fica no chaveiro do sistema (criptografado, aberto com o seu login). "
+                      "No mcp.json vai só uma referência a ela.")
+        info.setWordWrap(True)
+        info.setStyleSheet("color: #94a3b8; background: transparent;")
+        lay.addWidget(info)
+
+        self.combo_onde = QComboBox()
+        self.combo_onde.addItem("Cabeçalho HTTP (serviço na internet)", "header")
+        self.combo_onde.addItem("Variável de ambiente (programa no PC)", "env")
+        self.combo_onde.setCurrentIndex(0 if por_endereco else 1)
+        lay.addWidget(self.combo_onde)
+
+        self.txt_campo = QLineEdit("Authorization" if por_endereco else "")
+        self.txt_campo.setPlaceholderText("Nome: Authorization, X-API-Key, GITHUB_TOKEN...")
+        lay.addWidget(self.txt_campo)
+
+        self.txt_valor = QLineEdit()
+        self.txt_valor.setEchoMode(QLineEdit.EchoMode.Password)
+        self.txt_valor.setPlaceholderText("A chave")
+        lay.addWidget(self.txt_valor)
+
+        self.chk_bearer = QCheckBox("Pôr “Bearer ” na frente (o comum em Authorization)")
+        self.chk_bearer.setChecked(por_endereco)
+        lay.addWidget(self.chk_bearer)
+
+        botoes = QHBoxLayout()
+        botoes.addStretch()
+        cancelar = QPushButton("Cancelar")
+        cancelar.setProperty("class", "SecondaryBtn")
+        cancelar.clicked.connect(self.reject)
+        botoes.addWidget(cancelar)
+        ok = QPushButton("🔑 Guardar")
+        ok.setProperty("class", "PrimaryBtn")
+        ok.clicked.connect(self.accept)
+        botoes.addWidget(ok)
+        lay.addLayout(botoes)
+
+        self.combo_onde.currentIndexChanged.connect(self._mudou)
+        self.txt_campo.textChanged.connect(self._mudou)
+        self._mudou()
+
+    def _mudou(self, *_):
+        header = self.combo_onde.currentData() == "header"
+        self.chk_bearer.setVisible(header and self.txt_campo.text().strip().lower() == "authorization")
+
+    def resultado(self) -> tuple[str, str, str]:
+        valor = self.txt_valor.text().strip()
+        autorizacao = (self.combo_onde.currentData() == "header"
+                       and self.txt_campo.text().strip().lower() == "authorization")
+        if autorizacao and self.chk_bearer.isChecked() and not valor.lower().startswith("bearer "):
+            valor = f"Bearer {valor}"
+        return self.combo_onde.currentData(), self.txt_campo.text().strip(), valor

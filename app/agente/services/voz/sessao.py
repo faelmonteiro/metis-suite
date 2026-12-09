@@ -184,6 +184,12 @@ class SessaoDeVoz:
         self._interromper.set()
         self.reprodutor.parar()
         self.microfone.parar()
+        try:   # fim da conversa: conectores MCP voltam a desligados
+            from agente import conexoes
+
+            threading.Thread(target=conexoes.desligar_nao_fixos, name="metis-mcp-fim", daemon=True).start()
+        except Exception:  # noqa: BLE001
+            pass
 
     def aguardar(self, timeout: Optional[float] = None) -> None:
         for t in self._threads:

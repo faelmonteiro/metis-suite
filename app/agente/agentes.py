@@ -354,7 +354,9 @@ def mandar_agente(especialista: str, tarefa: str, titulo: str = "", palavras_exa
     cliente = especialistas.cliente(ident)
     if not hasattr(cliente, "responder_com_acoes"):
         raise ErroDeAcao("esse modelo não sabe usar ferramentas; escolha outro nas Opções do Agente")
-    if hasattr(cliente, "clonar"):   # cópia própria, com espaço para arquivos inteiros
+    escolha = especialistas.escolhas()[ident]
+    proprio = bool(escolha["servidor"] and escolha["modelo"])   # já é um cliente só dele
+    if not proprio and hasattr(cliente, "clonar"):   # o cérebro é de todos: cópia, com espaço para arquivos
         cliente = cliente.clonar(max_tokens_resposta=max(4096, getattr(cliente, "max_tokens_resposta", 0) or 0))
     titulo = (titulo or tarefa).strip()[:60]
     with _trava:

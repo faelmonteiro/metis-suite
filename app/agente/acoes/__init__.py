@@ -47,7 +47,7 @@ def carregar(recarregar: bool = False) -> dict[str, dict]:
 
 
 _grandes_cache: dict[str, dict] = {}
-_AGENTES = {"mandar_agente", "ver_agentes", "parar_agente"}
+_EXTRAS = {"mandar_agente", "ver_agentes", "parar_agente", "conectores", "ver_conector", "usar_conector"}
 
 
 def grandes() -> dict[str, dict]:
@@ -200,25 +200,12 @@ def _grupos_de(acao: dict) -> set[str]:
     return acao.get("_grupos") or {acao.get("_modulo")}
 
 
-def _grupos_mcp(texto: str, catalogo: dict[str, dict]) -> set[str]:
-    """Servidores MCP deste pedido: os sem "palavras" sempre; os com, se citadas."""
-    from agente.acoes.base import normalizar
-
-    palavras = set(normalizar(texto).split())
-    grupos = set()
-    for acao in catalogo.values():
-        if acao.get("_modulo") != "mcp":
-            continue
-        chaves = normalizar(acao.get("_palavras") or "").replace(",", " ").split()
-        if not chaves or any(_casa(p, c) for p in palavras for c in chaves):
-            grupos |= _grupos_de(acao)
-    return grupos
 
 
 def escolher(texto: str, usadas: "set[str] | None" = None, usar_grandes: bool = False) -> list[dict]:
     """Declarações para este pedido: grupos citados + grupos das ações usadas há pouco + SEMPRE."""
     catalogo = _lista(usar_grandes)
-    grupos = grupos_do_pedido(texto) | SEMPRE | {"agentes"} | _grupos_mcp(texto, catalogo)
+    grupos = grupos_do_pedido(texto) | SEMPRE | {"agentes", "conectores"}
     for n in usadas or ():
         if n in catalogo:
             grupos |= _grupos_de(catalogo[n])
@@ -237,7 +224,7 @@ def executar(nome: str, args: dict) -> str:
     # Uma grande com o nome de uma pequena (ler_arquivo, escrever_arquivo) aceita
     # tudo o que a pequena aceita: vale ela. Nomes antigos seguem valendo.
     acao = grandes().get(nome) or carregar().get(nome)
-    if acao is None and (nome.startswith("mcp_") or nome in _AGENTES):
+    if acao is None and nome in _EXTRAS:
         acao = conexoes().get(nome)
     if acao is None:
         return f"Erro: não existe a ação '{nome}'."

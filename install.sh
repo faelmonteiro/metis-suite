@@ -127,7 +127,7 @@ install_system_deps() {
 
     # Pré-verificação: se as dependências essenciais já estão instaladas, evita invocar sudo
     local deps_ok=1
-    for c in python3 curl git jq fc-cache fzf tesseract; do
+    for c in python3 curl git jq fc-cache fzf tesseract secret-tool; do
         if ! command -v "$c" &>/dev/null; then
             deps_ok=0
             break
@@ -167,12 +167,16 @@ install_system_deps() {
         # OCR local (tesseract, português + inglês): opcional.
         sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-por 2>/dev/null || \
             echo -e "${YELLOW}  ⚠️ tesseract não instalado: o OCR (Alt+O do Metis Vision e os cliques pelo texto da tela) não vai funcionar.${NC}"
+        # Chaveiro do sistema (cofre dos conectores MCP): opcional.
+        sudo apt-get install -y -qq libsecret-tools 2>/dev/null || \
+            echo -e "${YELLOW}  ⚠️ secret-tool não instalado: as chaves e logins dos conectores MCP não vão poder ser guardados.${NC}"
         echo -e "${GREEN}  ✅ Dependências do sistema instaladas com sucesso (Kitty + ZSH incluídos).${NC}"
     elif command -v dnf &>/dev/null; then
         echo -e "  ${CYAN_SOFT}📦 Distribuição baseada em Fedora/RedHat detectada (DNF).${NC}"
         sudo dnf install -y python3 python3-pip kitty zsh fzf curl git jq wl-clipboard xclip fontconfig mesa-libGL mesa-libEGL libxkbcommon-x11 xcb-util-cursor
         sudo dnf install -y webkit2gtk4.1 gtk3 || echo -e "${YELLOW}  ⚠️ WebKitGTK 4.1 não instalado: o Metis Screen pode não abrir.${NC}"
         sudo dnf install -y tesseract tesseract-langpack-por || echo -e "${YELLOW}  ⚠️ tesseract não instalado: o OCR (Alt+O do Metis Vision e os cliques pelo texto da tela) não vai funcionar.${NC}"
+        sudo dnf install -y libsecret || echo -e "${YELLOW}  ⚠️ secret-tool não instalado: as chaves e logins dos conectores MCP não vão poder ser guardados.${NC}"
         echo -e "${GREEN}  ✅ Dependências instaladas com sucesso.${NC}"
     elif command -v pacman &>/dev/null; then
         echo -e "  ${CYAN_SOFT}📦 Distribuição baseada em Arch Linux detectada (Pacman).${NC}"
@@ -180,12 +184,14 @@ install_system_deps() {
         # "atualização parcial", que o Arch não suporta e pode quebrar pacotes.
         sudo pacman -S --needed --noconfirm python python-pip kitty zsh fzf curl git jq wl-clipboard xclip fontconfig libglvnd libxkbcommon-x11 xcb-util-cursor webkit2gtk-4.1 gtk3
         sudo pacman -S --needed --noconfirm tesseract tesseract-data-por tesseract-data-eng || echo -e "${YELLOW}  ⚠️ tesseract não instalado: o OCR (Alt+O do Metis Vision e os cliques pelo texto da tela) não vai funcionar.${NC}"
+        sudo pacman -S --needed --noconfirm libsecret || echo -e "${YELLOW}  ⚠️ secret-tool não instalado: as chaves e logins dos conectores MCP não vão poder ser guardados.${NC}"
         echo -e "${GREEN}  ✅ Dependências instaladas com sucesso.${NC}"
     elif command -v zypper &>/dev/null; then
         echo -e "  ${CYAN_SOFT}📦 Distribuição openSUSE detectada (Zypper).${NC}"
         sudo zypper install -y python3 python3-pip kitty zsh fzf curl git jq wl-clipboard xclip fontconfig libglvnd libxkbcommon-x11-0 libxcb-cursor0
         sudo zypper install -y libwebkit2gtk-4_1-0 libgtk-3-0 || echo -e "${YELLOW}  ⚠️ WebKitGTK 4.1 não instalado: o Metis Screen pode não abrir.${NC}"
         sudo zypper install -y tesseract-ocr tesseract-ocr-traineddata-portuguese tesseract-ocr-traineddata-english || echo -e "${YELLOW}  ⚠️ tesseract não instalado: o OCR (Alt+O do Metis Vision e os cliques pelo texto da tela) não vai funcionar.${NC}"
+        sudo zypper install -y libsecret-tools || echo -e "${YELLOW}  ⚠️ secret-tool não instalado: as chaves e logins dos conectores MCP não vão poder ser guardados.${NC}"
         echo -e "${GREEN}  ✅ Dependências instaladas com sucesso.${NC}"
     elif command -v xbps-install &>/dev/null; then
         echo -e "  ${CYAN_SOFT}📦 Distribuição Void Linux detectada (XBPS).${NC}"

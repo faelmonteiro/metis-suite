@@ -8,8 +8,8 @@ QLabel||ModernAgentOptionsDialog:|PyQt6.QtCore.QRect(54, 42, 485, 17)|True|True|
 QFrame||ModernAgentOptionsDialog:|PyQt6.QtCore.QRect(20, 71, 680, 1)|True|True||background-color: #162234;||||
 QScrollArea||ModernAgentOptionsDialog:|PyQt6.QtCore.QRect(20, 84, 680, 371)|True|True||||||
 QWidget|qt_scrollarea_viewport|QScrollArea:|PyQt6.QtCore.QRect(0, 0, 673, 371)|True|True||||||
-QWidget||QWidget:qt_scrollarea_viewport|PyQt6.QtCore.QRect(0, 0, 673, 1153)|True|True||||||
-QVBoxLayout||QWidget:|PyQt6.QtCore.QRect(0, 0, 673, 1153)||True||||||
+QWidget||QWidget:qt_scrollarea_viewport|PyQt6.QtCore.QRect(0, 0, 673, 1171)|True|True||||||
+QVBoxLayout||QWidget:|PyQt6.QtCore.QRect(0, 0, 673, 1171)||True||||||
 QFrame||QWidget:|PyQt6.QtCore.QRect(0, 0, 673, 222)|True|True|||||ApiCard|
 QVBoxLayout||QFrame:|PyQt6.QtCore.QRect(1, 1, 671, 220)||True||||||
 QHBoxLayout||QVBoxLayout:|PyQt6.QtCore.QRect(15, 178, 643, 31)||True||||||
@@ -100,16 +100,23 @@ QStyledItemDelegate||QListView:|||||||||
 QItemSelectionModel||QListView:|||||||||
 QStyledItemDelegate||QListView:|||||||||
 QItemDelegate||QListView:|||||||||
-QFrame||QWidget:|PyQt6.QtCore.QRect(0, 645, 673, 193)|True|True|||||ApiCard|
+QFrame||QWidget:|PyQt6.QtCore.QRect(0, 645, 673, 211)|True|True|||||ApiCard|
 QVBoxLayout||QFrame:|PyQt6.QtCore.QRect()||True||||||
-QHBoxLayout||QVBoxLayout:|PyQt6.QtCore.QRect(15, 126, 643, 31)||True||||||
-QLabel||QFrame:|PyQt6.QtCore.QRect(15, 13, 643, 17)|True|True|🔌  CONEXÕES MCP (SERVIÇOS DE FORA)|color: #f0a85d; background: transparent;||||
-QCheckBox||QFrame:|PyQt6.QtCore.QRect(15, 38, 643, 19)|True|True|Ligar conexões MCP (MCP_ATIVO)|color: #fad094; font-size: 11px; font-weight: bold;||||
-QLabel||QFrame:|PyQt6.QtCore.QRect(15, 65, 643, 30)|True|True|Dá ao Metis as ferramentas de serviços como agenda, GitHub ou Notion. Cada servidor ligado aumenta o que vai ao modelo a cada pedido: deixe ligados só os que você usa.|color: #64748b; background: transparent; padding-left: 20px;||||
-QLabel||QFrame:|PyQt6.QtCore.QRect(15, 103, 643, 15)|True|True|Nenhum servidor ainda. Use “Editar servidores” para adicionar.|color: #94a3b8; background: transparent; padding-left: 20px;||||
-QPushButton||QFrame:|PyQt6.QtCore.QRect(15, 126, 186, 31)|True|True|📝 Editar servidores (mcp.json)||||SecondaryBtn|
-QLabel||QFrame:|PyQt6.QtCore.QRect(15, 165, 643, 15)|True|True|Depois de editar o arquivo, feche e abra esta janela para ver a lista nova.|color: #64748b; background: transparent;||||
-QFrame||QWidget:|PyQt6.QtCore.QRect(0, 850, 673, 303)|True|True|||||ApiCard|
+QVBoxLayout||QVBoxLayout:|PyQt6.QtCore.QRect(15, 103, 643, 15)||True||||||
+QHBoxLayout||QVBoxLayout:|PyQt6.QtCore.QRect(15, 126, 643, 33)||True||||||
+QHBoxLayout||QVBoxLayout:|PyQt6.QtCore.QRect(15, 167, 643, 31)||True||||||
+QLabel||QFrame:|PyQt6.QtCore.QRect(15, 13, 643, 17)|True|True|🔌  CONECTORES MCP (SERVIÇOS DE FORA)|color: #f0a85d; background: transparent;||||
+QCheckBox||QFrame:|PyQt6.QtCore.QRect(15, 38, 643, 19)|True|True|Permitir conectores MCP (MCP_ATIVO)|color: #fad094; font-size: 11px; font-weight: bold;||||
+QLabel||QFrame:|PyQt6.QtCore.QRect(15, 65, 643, 30)|True|True|Os conectores ficam DESLIGADOS: a Metis só liga quando você pede (“liga o GitHub”) e desliga quando a conversa termina. Se o serviço pedir login, o navegador abre. Cadastre quantos quiser: o custo é o mesmo.|color: #64748b; background: transparent; padding-left: 20px;||||
+QLabel||QFrame:|PyQt6.QtCore.QRect(15, 103, 643, 15)|True|True|Nenhum conector ainda: adicione abaixo.|color: #94a3b8; background: transparent; padding-left: 20px;||||
+QLineEdit||QFrame:|PyQt6.QtCore.QRect(15, 126, 150, 33)|True|True||||Nome (ex.: notion)||EchoMode.Normal
+QObject||QLineEdit:|||||||||
+QLineEdit||QFrame:|PyQt6.QtCore.QRect(173, 126, 387, 33)|True|True||||Endereço https://... ou comando do programa||EchoMode.Normal
+QObject||QLineEdit:|||||||||
+QPushButton||QFrame:|PyQt6.QtCore.QRect(568, 127, 90, 31)|True|True|➕ Adicionar||||SecondaryBtn|
+QLabel||QFrame:|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True||color: #f87171; background: transparent;||||
+QPushButton||QFrame:|PyQt6.QtCore.QRect(15, 167, 182, 31)|True|True|📝 Editar mcp.json (avançado)||||SecondaryBtn|
+QFrame||QWidget:|PyQt6.QtCore.QRect(0, 868, 673, 303)|True|True|||||ApiCard|
 QVBoxLayout||QFrame:|PyQt6.QtCore.QRect(1, 1, 671, 301)||True||||||
 QHBoxLayout||QVBoxLayout:|PyQt6.QtCore.QRect(15, 103, 643, 31)||True||||||
 QHBoxLayout||QVBoxLayout:|PyQt6.QtCore.QRect(15, 142, 643, 31)||True||||||

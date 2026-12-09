@@ -129,6 +129,14 @@ def _sem_palco_nem_bolinha_reais(monkeypatch, tmp_path):
     monkeypatch.setattr(agentes, "_abrir_janela", lambda _pasta: None)
     monkeypatch.setattr(agentes, "_notificar", lambda titulo, texto: None)
     monkeypatch.setattr(agentes, "pasta_base", lambda: tmp_path / "agentes")
+    from agente import cofre
+
+    # cofre: um dicionário, nunca o chaveiro de verdade
+    segredos: dict[str, str] = {}
+    monkeypatch.setattr(cofre, "guardar", lambda chave, valor, rotulo="": segredos.__setitem__(chave, valor))
+    monkeypatch.setattr(cofre, "ler", lambda chave: segredos.get(chave))
+    monkeypatch.setattr(cofre, "apagar", lambda chave: segredos.pop(chave, None))
+    monkeypatch.setattr(cofre, "_segredos_do_teste", segredos, raising=False)
 
 
 @pytest.fixture(autouse=True)

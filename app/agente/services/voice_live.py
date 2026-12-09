@@ -80,6 +80,8 @@ FERRAMENTAS_LENTAS = frozenset({
     "arquivos", "consultar_clima", "briefing_do_dia",
 })
 LIMITE_ACAO_S = 90.0        # uma ação travada não prende a conversa (a confirmação leva até 30 s)
+# Ligar um conector pode abrir o login no navegador (até 5 min, com senha e código).
+LIMITES_ESPECIAIS = {"conectores": 330.0}
 CUTUCADA = ("[Aviso automático do sistema; não é fala do usuário.] O resultado da ação já "
             "chegou. Responda agora ao usuário, em uma ou duas frases curtas.")
 # Depois de ela falar, o microfone continua surdo um instante (o eco da sala).
@@ -241,9 +243,11 @@ class SessaoLive:
     def parar(self) -> None:
         self._parar.set()
         try:
-            from agente import agentes
+            from agente import agentes, conexoes
 
             agentes.parar_de_ouvir(self.avisar_agente)
+            # fim da conversa: conectores voltam a desligados (numa thread: pode levar segundos)
+            threading.Thread(target=conexoes.desligar_nao_fixos, name="metis-mcp-fim", daemon=True).start()
         except Exception:  # noqa: BLE001
             pass
         self._sons.put(None)
@@ -394,9 +398,8 @@ class SessaoLive:
 
         if not getattr(config, "VOICE_LIVE_NAO_BLOQUEANTE", True):
             return frozenset()
-        # Conexões MCP vão a outro programa (e quase sempre à internet): lentas também.
-        mcp = {f.get("function", f).get("name", "") for f in self.ferramentas or []}
-        return FERRAMENTAS_LENTAS | {n for n in mcp if n.startswith("mcp_")}
+        # Conectores MCP vão à internet (e ligar pode abrir o login): lentas também.
+        return FERRAMENTAS_LENTAS | {"conectores", "usar_conector"}
 
     def _receber(self) -> bool:
         """Processa mensagens até a conexão fechar. True = fechou avisando (goAway)."""
@@ -641,10 +644,11 @@ class SessaoLive:
         t = threading.Thread(target=trabalho, name=f"metis-live-{nome}", daemon=True)
         inicio = time.monotonic()
         t.start()
-        t.join(LIMITE_ACAO_S)
+        limite = LIMITES_ESPECIAIS.get(nome, LIMITE_ACAO_S)
+        t.join(limite)
         if t.is_alive():
-            logger.warning("Ação Live %s passou de %.0f s; seguindo sem esperar", nome, LIMITE_ACAO_S)
-            return (f"Erro: a ação '{nome}' demorou mais de {LIMITE_ACAO_S:.0f} s e foi deixada "
+            logger.warning("Ação Live %s passou de %.0f s; seguindo sem esperar", nome, limite)
+            return (f"Erro: a ação '{nome}' demorou mais de {limite:.0f} s e foi deixada "
                     "de lado. Avise o usuário.")
         if time.monotonic() - inicio > 10:
             logger.warning("Ação Live %s demorou %.1f s", nome, time.monotonic() - inicio)
