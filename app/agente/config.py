@@ -75,6 +75,9 @@ def _env_float(name: str, default: float, minimum: float = 0.0, maximum: float =
 OLLAMA_HOST = (os.getenv("OLLAMA_HOST") or "").strip() or "http://127.0.0.1:11434"
 OLLAMA_MODEL = (os.getenv("OLLAMA_MODEL") or "").strip() or "llama3.2:3b"
 DEFAULT_PROVIDER = (os.getenv("DEFAULT_PROVIDER") or "").strip().lower() or "ollama"
+# "2"/"g4f" era o G4F, removido: um .env antigo cai no Ollama.
+if DEFAULT_PROVIDER in ("2", "g4f", "web", "custom:g4f"):
+    DEFAULT_PROVIDER = "ollama"
 SEARXNG_URL = (os.getenv("SEARXNG_URL") or "").strip()
 
 # Modo voz — configuração SEPARADA do modelo de texto.
@@ -101,7 +104,6 @@ GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.0-flash").strip()
 GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip()
 NVIDIA_MODEL = os.getenv("NVIDIA_MODEL", "meta/llama-3.2-11b-vision-instruct").strip()
 NVIDIA_MAX_TOKENS = _env_int("NVIDIA_MAX_TOKENS", 4096, minimum=256)
-G4F_MODEL = os.getenv("G4F_MODEL", "gpt-4").strip()
 # Modelos válidos da Groq (verifique https://console.groq.com/docs/models):
 # - llama-3.3-70b-versatile (recomendado, bom equilíbrio)
 # - llama-3.1-8b-instant (rápido, menos preciso)
@@ -158,3 +160,33 @@ logging.basicConfig(
     level=getattr(logging, LOG_LEVEL, logging.WARNING),
     format="[%(levelname)s] %(message)s",
 )
+
+
+def ligar_log_em_arquivo() -> "Path | None":
+    """Grava em ~/.local/state/metis/metis.log (rodízio de 3 x 1 MB) o que o Metis registra.
+
+    Sem isso os avisos só iam para o terminal (ou para o nada, aberto pelo
+    atalho). Vão para o arquivo também os registros INFO do próprio Metis
+    (reconexões e ações da voz), que ajudam a entender um travamento; o
+    terminal continua só com avisos. Chamado só pela GUI (não nos testes).
+    """
+    from logging.handlers import RotatingFileHandler
+
+    pasta = Path(os.getenv("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "metis"
+    try:
+        pasta.mkdir(parents=True, exist_ok=True)
+        arquivo = pasta / "metis.log"
+        manipulador = RotatingFileHandler(arquivo, maxBytes=1_000_000, backupCount=2, encoding="utf-8")
+    except OSError:
+        return None
+    manipulador.setLevel(logging.INFO)
+    manipulador.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s"))
+    raiz = logging.getLogger()
+    for h in raiz.handlers:   # o terminal continua só com o nível de antes
+        if h.level == logging.NOTSET:
+            h.setLevel(raiz.level)
+    metis = logging.getLogger("agente")
+    if not any(isinstance(h, RotatingFileHandler) for h in metis.handlers):
+        metis.addHandler(manipulador)
+    metis.setLevel(min(logging.INFO, raiz.level))
+    return arquivo

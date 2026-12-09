@@ -364,7 +364,7 @@ class AIWorker(QThread):
     def _limite_de_passos_atingido(self):
         """True quando o servico parou de proposito, e nao porque acabou.
 
-        Nem todo servico marca isso: quem nao usa ferramenta (NVIDIA, G4F) nunca
+        Nem todo servico marca isso: quem nao usa ferramenta (NVIDIA) nunca
         esgota o limite, e nesse caso perguntar quantos passos extras o usuario
         quer seria um dialogo sem motivo.
         """

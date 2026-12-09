@@ -18,7 +18,7 @@ def _normalize_server_id(name: str) -> str:
 
 
 # IDs reservados: provedores embutidos que não podem virar servidores customizados.
-BUILTIN_PROVIDER_IDS = frozenset({"ollama", "gemini", "groq", "nvidia", "g4f"})
+BUILTIN_PROVIDER_IDS = frozenset({"ollama", "gemini", "groq", "nvidia"})
 
 
 def _find_server_index(config: Dict, server_id: str) -> int:
@@ -68,7 +68,7 @@ def add_custom_server(
 
     idx = _find_server_index(config, server_id)
 
-    # Colisão de ID com um provedor builtin que AINDA EXISTE (ex.: "g4f",
+    # Colisão de ID com um provedor builtin que AINDA EXISTE (ex.:
     # "ollama"): mudava o significado da entrada sem avisar, então rejeita
     # em vez de misturar os dois. A checagem é contra `builtin_models`
     # persistido e não contra `BUILTIN_PROVIDER_IDS` fixo: depois que o
@@ -182,12 +182,12 @@ def add_model_to_server(server_id: str, model_id: str) -> bool:
             return True
         return True
 
-    # Se não for custom server, tenta provedor builtin (ex: G4F, Ollama)
+    # Se não for custom server, tenta provedor builtin (ex: Ollama)
     from .builtin import _canonical_provider_name
     canon = _canonical_provider_name(server_id)
     if "builtin_models" not in config:
         config["builtin_models"] = {}
-    if canon in config["builtin_models"] or canon in ["G4F", "Ollama"]:
+    if canon in config["builtin_models"] or canon == "Ollama":
         config["builtin_models"].setdefault(canon, [])
         model_id = model_id.strip()
         if model_id and model_id not in config["builtin_models"][canon]:
@@ -256,24 +256,3 @@ def get_server_models(server_id: str) -> List[str]:
     # 2. Tenta provedor builtin (case-insensitive)
     from .builtin import get_models_for_provider
     return get_models_for_provider(server_id)
-
-
-def get_all_models_for_provider(provider: str) -> List[str]:
-    """Retorna todos os modelos (builtin + custom_servers) para um provedor."""
-    from .builtin import get_models_for_provider
-    builtin = get_models_for_provider(provider)
-    custom = get_server_models(provider)  # já mescla ambos
-    # Merge sem duplicatas
-    seen = set()
-    result = []
-    for m in builtin + custom:
-        if m not in seen:
-            seen.add(m)
-            result.append(m)
-    return result
-
-
-def sync_from_config(config_data: Dict) -> None:
-    """Sincroniza servidores customizados vindos de outro config (ex: providers_manager)."""
-    # Esta função é usada para migração/importação
-    pass

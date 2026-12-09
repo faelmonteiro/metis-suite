@@ -1,7 +1,7 @@
 #!/usr/bin/env zsh
 # =============================================================================
 # aith.zsh - Modo "Ensine-me" Direto (AI Teach)
-# Conectado à IA ativa selecionada no Ctrl+G (Ollama, Gemini, Groq, NVIDIA ou G4F)
+# Conectado à IA ativa selecionada no Ctrl+G (Ollama, Gemini, Groq ou NVIDIA)
 #
 # Uso:
 #   aith <tópico>

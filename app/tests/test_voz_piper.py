@@ -9,6 +9,7 @@ import stat
 import tempfile
 import threading
 import unittest
+from unittest import mock
 import wave
 from pathlib import Path
 
@@ -79,9 +80,12 @@ class TestClienteVozPiper(unittest.TestCase):
         papeis = {"ouvido": {"servidor": "ollama", "modelo": "lfm3-audio:2b"},
                   "cerebro": {"servidor": "ollama", "modelo": "lfm3-audio:2b"},
                   "voz": {"servidor": "piper", "modelo": "pt_BR-teste-medium"}}
+        from agente.services.voz import papeis as modulo_papeis  # onde montar_cliente a procura
+
         original = vs.listar_vozes_piper
-        vs.listar_vozes_piper = lambda pastas=None: original([self.pasta])
-        self.addCleanup(setattr, vs, "listar_vozes_piper", original)
+        troca = mock.patch.object(modulo_papeis, "listar_vozes_piper", lambda pastas=None: original([self.pasta]))
+        troca.start()
+        self.addCleanup(troca.stop)
         cliente = vs.montar_cliente(papeis, buscar_servidor=lambda s: None, host_ollama="http://x")
         self.assertIsInstance(cliente.falante, vs.ClienteVozPiper)
         papeis["ouvido"] = {"servidor": "piper", "modelo": "pt_BR-teste-medium"}

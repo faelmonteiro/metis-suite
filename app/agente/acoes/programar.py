@@ -275,17 +275,13 @@ def programar(pedido: str, pasta: str = "", arquivo: str = "") -> str:
 
 ACOES = [{
     "nome": "programar",
-    "descricao": (
-        "Cria ou conserta código a partir de um pedido, salva os arquivos numa pasta "
-        "dentro da sua pasta pessoal e permite desfazer. Use quando pedir para criar "
-        "um script, corrigir um arquivo ou implementar uma pequena mudança."
-    ),
+    "descricao": "Cria ou conserta código (script, correção, pequena mudança); salva numa pasta da home e permite desfazer.",
     "parametros": {
         "type": "object",
         "properties": {
-            "pedido": {"type": "string", "description": "O que criar ou consertar."},
-            "pasta": {"type": "string", "description": "Pasta de trabalho dentro da pasta pessoal (opcional)."},
-            "arquivo": {"type": "string", "description": "Arquivo existente para fornecer como contexto (opcional)."},
+            "pedido": {"type": "string"},
+            "pasta": {"type": "string", "description": "Dentro da home (opcional)."},
+            "arquivo": {"type": "string", "description": "Arquivo existente de contexto (opcional)."},
         },
         "required": ["pedido"],
     },

@@ -104,6 +104,26 @@ def confirmar(pergunta: str) -> bool:
         return False
 
 
+# -- olhos -------------------------------------------------------------------
+# Quando o próprio modelo da conversa enxerga imagens ao vivo (Gemini Live),
+# a sessão registra aqui, só na thread que roda as ações, uma função que
+# recebe o print e o põe na resposta da ação. Assim `olhar_tela` não precisa de um segundo
+# modelo: quem olha é o mesmo que conversa (como o Jarvis faz).
+@contextlib.contextmanager
+def com_olhos(entregar: Callable[[bytes, str], None]):
+    """Enquanto durar o `with`, `olhos()` devolve `entregar(dados, tipo_mime)`."""
+    antes = getattr(_local, "olhos", None)
+    _local.olhos = entregar
+    try:
+        yield
+    finally:
+        _local.olhos = antes
+
+
+def olhos() -> Optional[Callable[[bytes, str], None]]:
+    return getattr(_local, "olhos", None)
+
+
 # -- cérebro ----------------------------------------------------------------
 # O cliente do modelo que a sessão de voz usa (ClienteVozOpenAI). Ações que
 # precisam pensar sozinhas depois (tarefas em segundo plano) pegam daqui.

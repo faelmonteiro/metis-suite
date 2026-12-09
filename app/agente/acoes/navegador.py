@@ -495,22 +495,79 @@ def abrir_no_navegador(endereco: str = "", voltar: bool = False) -> str:
     return f"Abri {_onde(pagina)}. Começo da página: {resumo}"
 
 
+# -- quando a página está no navegador DELE --------------------------------------
+# O caso comum: ele abriu o site no Firefox dele (abrir_endereco) e pede "lê essa
+# página". O navegador da Metis está fechado, mas a página está na frente: lê
+# pela tela (OCR local) em vez de só dar erro.
+_NAVEGADORES = ("firefox", "chrom", "brave", "zen", "librewolf", "vivaldi", "opera", "edge", "floorp", "waterfox")
+DICA_NAVEGADOR_DELE = (
+    "Para clicar nessa página use clicar_em (texto visível) ou fazer_passos; para preencher, "
+    "clique no campo e digite. Para ler, preencher e clicar com precisão, abra o endereço com "
+    "abrir_no_navegador."
+)
+
+
+def _navegador_dele() -> "dict | None":
+    from agente.acoes import tela
+
+    janela = tela._janela_em_uso()
+    classe = ((janela or {}).get("class") or "").lower()
+    if janela and classe != CLASSE and any(n in classe for n in _NAVEGADORES):
+        return janela
+    return None
+
+
+def _fechado(e: ErroDeAcao) -> bool:
+    return "não está aberto" in str(e)
+
+
+def _sem_o_dela(o_que: str) -> ErroDeAcao:
+    """Erro que já diz o caminho certo, em vez de só 'não está aberto'."""
+    if _navegador_dele() is not None:
+        return ErroDeAcao(f"o navegador da Metis está fechado; a página na frente é do navegador dele, "
+                          f"onde {o_que} não funciona. {DICA_NAVEGADOR_DELE}")
+    return ErroDeAcao("o navegador da Metis não está aberto e não há navegador na frente. "
+                      "Abra o site com abrir_no_navegador.")
+
+
+def _ler_pela_tela(pergunta: str, limite: int) -> str:
+    from agente.acoes import maos
+
+    texto, nome = maos.ler_janela()
+    texto = texto[:limite]
+    origem = f"a parte visível da janela '{nome}' (lida da tela, navegador dele)"
+    return resumir_texto(origem, texto, pergunta) + "\n" + DICA_NAVEGADOR_DELE
+
+
 def ver_pagina() -> str:
-    with _Sessao(abrir=False) as s:
-        return _descrever(s.js(s.aba(), acao="marcar"))
+    try:
+        with _Sessao(abrir=False) as s:
+            return _descrever(s.js(s.aba(), acao="marcar"))
+    except ErroDeAcao as e:
+        if not _fechado(e) or _navegador_dele() is None:
+            raise _sem_o_dela("ver_pagina") if _fechado(e) else e
+        return _ler_pela_tela("", 3000)
 
 
 def ler_pagina(pergunta: str = "") -> str:
-    with _Sessao(abrir=False) as s:
-        pagina = s.js(s.aba(), acao="ler", max=60000)
+    try:
+        with _Sessao(abrir=False) as s:
+            pagina = s.js(s.aba(), acao="ler", max=60000)
+    except ErroDeAcao as e:
+        if not _fechado(e) or _navegador_dele() is None:
+            raise _sem_o_dela("ler_pagina") if _fechado(e) else e
+        return _ler_pela_tela(pergunta, 20000)
     return resumir_texto(f"página {_onde(pagina)}", pagina.get("texto", ""), pergunta)
 
 
 def preencher_campo(campo: str, valor: str) -> str:
     if not str(campo).strip():
         raise ErroDeAcao("diga qual campo (o nome ou o número)")
-    with _Sessao(abrir=False) as s:
-        r = s.js(s.aba(), acao="preencher", alvo=str(campo), valor=str(valor))
+    try:
+        with _Sessao(abrir=False) as s:
+            r = s.js(s.aba(), acao="preencher", alvo=str(campo), valor=str(valor))
+    except ErroDeAcao as e:
+        raise _sem_o_dela("preencher_campo") if _fechado(e) else e
     if r.get("erro") == "sensivel":
         return (f"O campo '{r.get('rotulo')}' é de senha ou cartão: esse eu não preencho. "
                 "Peça para ele digitar.")
@@ -524,18 +581,25 @@ def preencher_campo(campo: str, valor: str) -> str:
 def clicar_na_pagina(alvo: str) -> str:
     if not str(alvo).strip():
         raise ErroDeAcao("diga o que clicar (o texto ou o número)")
+    try:
+        return _clicar_na_pagina(str(alvo))
+    except ErroDeAcao as e:
+        raise _sem_o_dela("clicar_na_pagina") if _fechado(e) else e
+
+
+def _clicar_na_pagina(alvo: str) -> str:
     with _Sessao(abrir=False) as s:
         aba = s.aba()
-        visto = s.js(aba, acao="clicar", alvo=str(alvo), so_ver=True)
+        visto = s.js(aba, acao="clicar", alvo=alvo, so_ver=True)
         if visto.get("erro"):
-            return _erro_de_busca(visto, str(alvo), "botão ou link")
+            return _erro_de_busca(visto, alvo, "botão ou link")
         if maos._ARRISCADO.search(normalizar(visto["ok"])) and not confirmar(
             f"Clicar em '{visto['ok']}' no navegador?"
         ):
             return f"Cancelado: não cliquei em '{visto['ok']}'."
-        r = s.js(aba, acao="clicar", alvo=str(alvo))
+        r = s.js(aba, acao="clicar", alvo=alvo)
         if r.get("erro"):
-            return _erro_de_busca(r, str(alvo), "botão ou link")
+            return _erro_de_busca(r, alvo, "botão ou link")
         s.esperar_carregar(aba)
         pagina = s.js(s.aba(), acao="ler", max=300)
     resumo = " ".join(pagina.get("texto", "").split())[:250]
@@ -557,16 +621,11 @@ def fechar_navegador() -> str:
 ACOES = [
     {
         "nome": "abrir_no_navegador",
-        "descricao": (
-            "Abre um site ou pesquisa no Firefox próprio da Metis, para ela ler, "
-            "preencher e clicar. Use quando ele pedir para você fazer algo num site; só "
-            "para abrir um site para ele, use abrir_endereco. voltar=true volta uma "
-            "página."
-        ),
+        "descricao": "Abre site ou pesquisa no Firefox da Metis para ela ler, preencher e clicar (só abrir para ele: abrir_endereco). voltar=true volta uma página.",
         "parametros": {
             "type": "object",
             "properties": {
-                "endereco": {"type": "string", "description": "Site (ex.: g1.globo.com) ou o que pesquisar."},
+                "endereco": {"type": "string", "description": "Site ou o que pesquisar."},
                 "voltar": {"type": "boolean"},
             },
         },
@@ -576,31 +635,28 @@ ACOES = [
         "nome": "ver_pagina",
         "descricao": (
             "Lista os campos, botões e links da página aberta no navegador da Metis, com um "
-            "número cada, para preencher ou clicar. Veja de novo depois que a página mudar."
+            "número cada, para preencher ou clicar. Veja de novo depois que a página mudar. "
+            "Com só o navegador dele na frente, devolve o texto visível."
         ),
         "parametros": {"type": "object", "properties": {}},
         "executar": ver_pagina,
     },
     {
         "nome": "ler_pagina",
-        "descricao": "Lê o texto da página aberta no navegador da Metis e resume ou responde a uma pergunta.",
+        "descricao": "Lê a página aberta (no navegador da Metis; se só o navegador dele estiver na frente, lê a parte visível pela tela) e resume ou responde.",
         "parametros": {
             "type": "object",
-            "properties": {"pergunta": {"type": "string", "description": "O que ele quer saber (vazio = resumo)."}},
+            "properties": {"pergunta": {"type": "string", "description": "Vazio = resumo."}},
         },
         "executar": ler_pagina,
     },
     {
         "nome": "preencher_campo",
-        "descricao": (
-            "Preenche um campo de formulário no navegador da Metis (pelo nome do campo ou pelo "
-            "número do ver_pagina). Listas: o texto da opção. Caixas: 'sim'/'não'. Senha e "
-            "cartão ela não preenche."
-        ),
+        "descricao": "Preenche um campo no navegador da Metis (nome ou número do ver_pagina). Listas: texto da opção; caixas: sim/não. Nunca senha ou cartão.",
         "parametros": {
             "type": "object",
             "properties": {
-                "campo": {"type": "string", "description": "Nome do campo ou o número dele."},
+                "campo": {"type": "string", "description": "Nome ou número."},
                 "valor": {"type": "string"},
             },
             "required": ["campo", "valor"],
@@ -609,13 +665,10 @@ ACOES = [
     },
     {
         "nome": "clicar_na_pagina",
-        "descricao": (
-            "Clica num botão ou link do navegador da Metis, pelo texto ou pelo número do "
-            "ver_pagina. Enviar/comprar/excluir pede confirmação na tela."
-        ),
+        "descricao": "Clica num botão ou link do navegador da Metis (texto ou número do ver_pagina). Enviar/comprar/excluir confirma na tela.",
         "parametros": {
             "type": "object",
-            "properties": {"alvo": {"type": "string", "description": "Texto do botão/link ou o número."}},
+            "properties": {"alvo": {"type": "string", "description": "Texto ou número."}},
             "required": ["alvo"],
         },
         "executar": clicar_na_pagina,

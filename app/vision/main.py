@@ -14,6 +14,30 @@ from .capture import capture_screen
 from .ai_engine import VisionAIEngine
 
 from .folder_analyzer import format_folder_context, format_file_context
+from .ocr import OCRIndisponivel, extrair_texto, ocr_disponivel
+
+
+def _extrair_local(args, img_data: bytes):
+    """'--action extrair' sem IA: lê com o tesseract. None = seguir pela IA."""
+    if args.action != "extrair" or args.prompt or args.ia or not ocr_disponivel():
+        return None
+    print("📜 Lendo o texto no PC (OCR, sem IA)...\n")
+    try:
+        res = extrair_texto(img_data)
+    except OCRIndisponivel as e:
+        print(f"⚠️ OCR local falhou ({e}); usando a IA.", file=sys.stderr)
+        return None
+    if not res.palavras:
+        print("⚠️ O OCR local não achou texto; usando a IA.", file=sys.stderr)
+        return None
+    print(res.texto + "\n")
+    if not res.confiavel:
+        print(
+            f"⚠️ Leitura fraca (confiança {res.confianca:.0f}%). "
+            "Para pedir à IA: --action extrair --ia",
+            file=sys.stderr,
+        )
+    return res.texto
 
 def parse_args():
     parser = argparse.ArgumentParser(description="ScreenAI • Assistente Visual de Tela com IA")
@@ -50,6 +74,11 @@ def parse_args():
         "--notify",
         action="store_true",
         help="Envia a resposta como notificação do desktop (notify-send)"
+    )
+    parser.add_argument(
+        "--ia",
+        action="store_true",
+        help="Em '--action extrair', usa a IA em vez do OCR local (tesseract)"
     )
     parser.add_argument(
         "--provider",
@@ -90,11 +119,15 @@ def run_headless(args):
         else:
             print(f"📸 Capturando tela (Modo: {args.mode})...")
             img_data = capture_screen(args.mode)
-            print(f"🧠 Processando via {engine.provider.upper()} ({engine.model})...\n")
-            for chunk in engine.analyze_stream(img_data, prompt):
-                print(chunk, end="", flush=True)
-                chunks.append(chunk)
-            print("\n")
+            texto_ocr = _extrair_local(args, img_data)
+            if texto_ocr is not None:
+                chunks.append(texto_ocr)
+            else:
+                print(f"🧠 Processando via {engine.provider.upper()} ({engine.model})...\n")
+                for chunk in engine.analyze_stream(img_data, prompt):
+                    print(chunk, end="", flush=True)
+                    chunks.append(chunk)
+                print("\n")
     except Exception as e:
         print(f"\n⚠️ Erro durante a geração: {e}", file=sys.stderr)
         return

@@ -36,10 +36,6 @@ _ai_menu_resolve_provider() {
       backend_name="NVIDIA"
       state_name="NVIDIA"
       ;;
-    G4F|WEB)
-      backend_name="G4F"
-      state_name="G4F"
-      ;;
     *)
       backend_name="$prov"
       state_name="$prov"
@@ -68,9 +64,6 @@ _ai_menu_get_default_model() {
       ;;
     OPENROUTER)
       cur_model="${OPENROUTER_MODEL:-inclusionai/ling-3.0-flash-fin:free}"
-      ;;
-    G4F|WEB)
-      cur_model="${G4F_MODEL:-gpt-4o}"
       ;;
     *)
       if [[ -n "$AI_MENU_PY_BIN" && -n "$AI_MENU_MANAGE_SCRIPT" ]]; then

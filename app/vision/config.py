@@ -58,7 +58,7 @@ DEFAULT_MODELS = {
     "nvidia": os.getenv("NVIDIA_VISION_MODEL", "meta/llama-3.2-11b-vision-instruct"),
     "gemini": os.getenv("GEMINI_VISION_MODEL", "gemini-2.0-flash"),
     "openrouter": os.getenv("OPENROUTER_VISION_MODEL", "google/gemini-2.0-flash-exp:free"),
-    "groq": os.getenv("GROQ_VISION_MODEL", "meta-llama/llama-4-scenic-17b"),
+    "groq": os.getenv("GROQ_VISION_MODEL", "meta-llama/llama-4-scout-17b-16e-instruct"),
     "ollama": OLLAMA_VISION_MODEL,
 }
 

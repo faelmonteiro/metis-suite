@@ -88,6 +88,13 @@ def _avisar_sistema(texto: str):
         subprocess.Popen(["notify-send", "-a", "Metis", "Metis", texto])
 
 
+def _ao_palco(**campos):
+    """Com a explicação aberta, o rosto de pontos dela mostra a voz (estado, volume, falas)."""
+    from agente.acoes import explicar
+
+    explicar.avisar_voz(**campos)
+
+
 class VoiceMixin:
     """Conversa por voz estilo ChatGPT dentro da pagina de chat."""
 
@@ -461,6 +468,8 @@ class VoiceMixin:
         """O avatar segue o som real: o seu ao ouvir, o dele ao falar."""
         esperado = {"ouvindo": "usuario", "falando": "metis"}.get(self._voice_state)
         tela = self._tela_voz()
+        if fonte == esperado:
+            _ao_palco(nivel=nivel)
         if fonte == esperado and tela is not None:
             tela.empurrar_nivel(nivel)
             if fonte == "usuario" and nivel > NIVEL_DE_FALA and getattr(self, "_voice_rapido", False):
@@ -479,6 +488,7 @@ class VoiceMixin:
 
     def _on_voice_state(self, estado: str):
         self._voice_state = estado
+        _ao_palco(estado=estado)
         tela = self._tela_voz()
         if tela is not None and estado != "encerrado":
             tela.definir_estado(estado)
@@ -494,6 +504,7 @@ class VoiceMixin:
             self._close_metis_turn()
 
     def _on_voice_sentence(self, texto: str):
+        _ao_palco(metis=texto)
         if self._tela_voz() is not None:
             self._tela_voz().mostrar_legenda("assistant", texto)
 
@@ -507,6 +518,12 @@ class VoiceMixin:
         if tela is None:
             self._on_voice_confirm_answer(False)
             return
+        if getattr(self, "_voice_rapido", False):  # escondida pela explicação: o Sim/Não precisa aparecer
+            import threading
+
+            from agente.acoes import _orbe
+
+            threading.Thread(target=_orbe.voltar_para_casa, daemon=True).start()
         tela.pedir_confirmacao(pergunta)
 
     def _on_voice_confirm_answer(self, sim: bool):
@@ -518,6 +535,7 @@ class VoiceMixin:
         if self._voice_session_changed():
             return
         self._voice_turns.append(("user", texto, False))
+        _ao_palco(usuario=texto)
         if self._tela_voz() is not None:
             self._tela_voz().mostrar_legenda("user", texto)
         self.history_manager.adicionar_mensagem("user", texto)

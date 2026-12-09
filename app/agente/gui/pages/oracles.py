@@ -33,6 +33,7 @@ from agente.gui.dialogs.providers import (
     ModernRemoveModelDialog,
 )
 from agente.gui.theme_bridge import get_system_theme_colors
+from agente.models import save_provider_marker_files
 from agente.providers_manager import (
     load_config,
     obter_modelos_provedor,
@@ -48,7 +49,6 @@ from agente.providers_manager import (
 )
 from agente.services import ollama_service
 from agente.services.custom_openai_service import CustomOpenAIService
-from agente.services.g4f_service import G4F_AVAILABLE_MODELS, G4F_DEFAULT_MODEL, G4FService
 from agente.services.gemini_service import GeminiService
 from agente.services.groq_service import GroqService
 from agente.services.nvidia_service import NvidiaService
@@ -245,8 +245,6 @@ class OraclesMixin:
             return "groq"
         elif isinstance(self.current_service, NvidiaService):
             return "nvidia"
-        elif isinstance(self.current_service, G4FService):
-            return "g4f"
         elif isinstance(self.current_service, CustomOpenAIService):
             srv_id = getattr(self.current_service, "server_info", {}).get("id", "")
             return f"custom_{srv_id}" if srv_id else "custom"
@@ -305,7 +303,7 @@ class OraclesMixin:
         self.detail_layout.addWidget(self.detail_content_widget)
 
     def _provider_list(self):
-        """Os provedores a listar, na ordem: nativos, customizados, g4f.
+        """Os provedores a listar, na ordem: nativos, customizados.
 
         Um nativo so entra se constar de `builtin_models` no config —
         exclui-lo apaga a entrada de lá, então quem não está no config foi
@@ -322,9 +320,6 @@ class OraclesMixin:
         for srv in obter_servidores_customizados():
             s_id = srv.get("id", "custom")
             lista.append((f"custom_{s_id}", f"🌐 {srv.get('nome', 'Custom')}"))
-
-        if "g4f" in builtin_keys_lower:
-            lista.append(("g4f", "🌍 IA Web (G4F)"))
         return lista
 
     def _build_sidebar_buttons(self):
@@ -360,11 +355,6 @@ class OraclesMixin:
             self._render_provider_detail(
                 **self._detalhe_nuvem(sel),
                 activate_callback=getattr(self, _ATIVA_POR_PROVEDOR[sel]),
-            )
-        elif sel == "g4f":
-            self._render_provider_detail(
-                **self._detalhe_g4f(),
-                activate_callback=self.activate_g4f,
             )
         elif sel.startswith("custom_"):
             target_id = sel.split("custom_", 1)[1]
@@ -415,21 +405,6 @@ class OraclesMixin:
             "icon": meta["icone"],
         }
 
-    def _detalhe_g4f(self):
-        """Detalhe do G4F: sem chave, e o modelo mora no servico, nao na config."""
-        return {
-            "titulo": "🌍  IA WEB GRATUITA (G4F)",
-            "category_tag": "COMUNITÁRIO / FREE",
-            "status_text": "● Gratuito & Sem Chave",
-            "status_type": "active",
-            "descricao": "Provedor comunitário experimental. A disponibilidade depende do serviço externo.",
-            "provider_key": "G4F",
-            "modelos": list(G4F_AVAILABLE_MODELS),
-            "is_active_callback": lambda mod: (type(self.current_service).__name__ == "G4FService" and getattr(self.current_service, "model", "") == mod),
-            "icon": "🌍",
-        }
-
-
     def _render_provider_detail(self, titulo: str, category_tag: str, status_text: str, status_type: str, descricao: str, provider_key: str, modelos: List[str], activate_callback, is_active_callback, icon: str):
         l = self.detail_content_layout
 
@@ -456,7 +431,7 @@ class OraclesMixin:
 
         h_row.addStretch()
 
-        if provider_key in ["Gemini", "Groq", "NVIDIA", "Ollama", "G4F"]:
+        if provider_key in ["Gemini", "Groq", "NVIDIA", "Ollama"]:
             btn_gear = QPushButton("⚙️")
             btn_gear.setProperty("class", "ActionChip")
             btn_gear.setToolTip("Configurações do Provedor (Adicionar, Gerenciar/Excluir Modelos)")
@@ -637,8 +612,6 @@ class OraclesMixin:
             return "⚡", "Groq", config.GROQ_MODEL
         elif isinstance(self.current_service, NvidiaService):
             return "🟢", "NVIDIA", getattr(config, "NVIDIA_MODEL", "meta/llama-3.1-70b-instruct")
-        elif isinstance(self.current_service, G4FService):
-            return "🌍", "G4F", getattr(self.current_service, "model", getattr(config, "G4F_MODEL", G4F_DEFAULT_MODEL))
         elif isinstance(self.current_service, CustomOpenAIService):
             nome_srv = getattr(self.current_service, "nome", "Custom API")
             modelo = getattr(self.current_service, "modelo", "default")
@@ -665,11 +638,6 @@ class OraclesMixin:
             if saved_model:
                 config.NVIDIA_MODEL = saved_model
             return NvidiaService()
-        elif prov == "g4f":
-            m = saved_model or getattr(config, "G4F_MODEL", G4F_DEFAULT_MODEL)
-            service = G4FService(model=m)
-            config.G4F_MODEL = service.model
-            return service
         elif prov.startswith("custom:"):
             srv_id = prov.split(":", 1)[1]
             srv = obter_servidor_customizado(srv_id)
@@ -693,6 +661,7 @@ class OraclesMixin:
         salvar_variavel_env("DEFAULT_PROVIDER", "ollama")
         salvar_preferencia("last_active_provider", "ollama")
         salvar_preferencia("last_active_model", model_name)
+        save_provider_marker_files("ollama")
         self.current_service = OllamaService()
         self.lbl_oracle_badge.setText(f"🧠 Ativo: Ollama ({model_name})")
         self.rebuild_oracle_buttons()
@@ -720,6 +689,7 @@ class OraclesMixin:
             salvar_variavel_env("DEFAULT_PROVIDER", "gemini")
             salvar_preferencia("last_active_provider", "gemini")
             salvar_preferencia("last_active_model", model_name)
+            save_provider_marker_files("gemini")
             self.current_service = GeminiService()
             self.lbl_oracle_badge.setText(f"✨ Ativo: Gemini ({model_name})")
             self.rebuild_oracle_buttons()
@@ -751,6 +721,7 @@ class OraclesMixin:
             salvar_variavel_env("DEFAULT_PROVIDER", "groq")
             salvar_preferencia("last_active_provider", "groq")
             salvar_preferencia("last_active_model", model_name)
+            save_provider_marker_files("groq")
             self.current_service = GroqService()
             self.lbl_oracle_badge.setText(f"⚡ Ativo: Groq ({model_name})")
             self.rebuild_oracle_buttons()
@@ -780,29 +751,13 @@ class OraclesMixin:
             salvar_variavel_env("DEFAULT_PROVIDER", "nvidia")
             salvar_preferencia("last_active_provider", "nvidia")
             salvar_preferencia("last_active_model", model_name)
+            save_provider_marker_files("nvidia")
             self.current_service = NvidiaService()
             self.lbl_oracle_badge.setText(f"🟢 Ativo: NVIDIA ({model_name})")
             self.rebuild_oracle_buttons()
             self.refresh_telemetry()
         except Exception as e:
             QMessageBox.warning(self, "NVIDIA", f"Erro ao ativar NVIDIA: {e}")
-
-    def activate_g4f(self, model_name: str = G4F_DEFAULT_MODEL):
-        try:
-            service = G4FService(model=model_name)
-            model_name = service.model
-            config.G4F_MODEL = model_name
-            config.DEFAULT_PROVIDER = "g4f"
-            salvar_variavel_env("G4F_MODEL", model_name)
-            salvar_variavel_env("DEFAULT_PROVIDER", "g4f")
-            salvar_preferencia("last_active_provider", "g4f")
-            salvar_preferencia("last_active_model", model_name)
-            self.current_service = service
-            self.lbl_oracle_badge.setText(f"🌍 Ativo: G4F ({model_name})")
-            self.rebuild_oracle_buttons()
-            self.refresh_telemetry()
-        except Exception as e:
-            QMessageBox.warning(self, "G4F", f"Erro ao ativar G4F: {e}")
 
     def activate_custom_server(self, server_info: dict, model_name: str):
         srv_copy = dict(server_info)
@@ -812,6 +767,7 @@ class OraclesMixin:
         salvar_variavel_env("DEFAULT_PROVIDER", f"custom:{server_info['id']}")
         salvar_preferencia("last_active_provider", f"custom:{server_info['id']}")
         salvar_preferencia("last_active_model", model_name)
+        save_provider_marker_files(f"custom:{server_info['id']}")
 
         try:
             self.current_service = CustomOpenAIService(srv_copy)
@@ -835,8 +791,6 @@ class OraclesMixin:
             active_model = config.GROQ_MODEL
         elif provider_key == "NVIDIA":
             active_model = getattr(config, "NVIDIA_MODEL", "")
-        elif provider_key == "G4F":
-            active_model = getattr(self.current_service, "model", "")
         elif server_id:
             srv = obter_servidor_customizado(server_id)
             active_model = srv.get("modelo_atual", "") if srv else ""
@@ -934,7 +888,7 @@ class OraclesMixin:
         if prov_clean in nativos or prov_clean in customs:
             return
 
-        for p in ("ollama", "gemini", "groq", "nvidia", "g4f"):
+        for p in ("ollama", "gemini", "groq", "nvidia"):
             if p in nativos:
                 getattr(self, f"activate_{p}")()
                 return

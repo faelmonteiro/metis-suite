@@ -133,6 +133,20 @@ class TestTeclado(unittest.TestCase):
         self.assertEqual(base.desfazer_ultima(), "Não há nada para desfazer.")
 
 
+class TestFazerPassos(unittest.TestCase):
+    def test_botao_direito_chega_ao_clique(self):
+        with mock.patch.object(maos, "clicar_em", return_value="Cliquei.") as clicar, \
+                mock.patch.object(maos.time, "sleep"):
+            maos.fazer_passos([{"fazer": "clicar", "texto": "Arquivo", "botao": "direito"},
+                               {"fazer": "clicar", "texto": "Editar"}], ver_no_fim=False)
+        self.assertEqual(clicar.call_args_list[0].kwargs["botao"], "direito")
+        self.assertEqual(clicar.call_args_list[1].kwargs["botao"], "esquerdo")
+
+    def test_esquema_declara_o_botao(self):
+        itens = acoes.carregar()["fazer_passos"]["parametros"]["properties"]["passos"]["items"]
+        self.assertIn("botao", itens["properties"])
+
+
 class TestCatalogo(unittest.TestCase):
     def test_acoes_registradas(self):
         nomes = set(acoes.carregar(recarregar=True))

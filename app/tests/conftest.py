@@ -31,7 +31,7 @@ _TEST_CONFIG_DIR = Path(tempfile.mkdtemp(prefix="metis-test-config-"))
 # EXPORTADAS no shell (o VS Code e alguns shells carregam o .env): fora com
 # elas, senão viram parte das impressões digitais da GUI.
 for _nome in list(os.environ):
-    if _nome.endswith("_MODEL") or _nome in {
+    if _nome.endswith("_MODEL") or _nome.startswith("OLLAMA_") or _nome in {
         "DEFAULT_PROVIDER", "DEFAULT_PROVIDER_MODEL", "SEARXNG_URL", "MAX_SEARCH_RESULTS",
         "SEARCH_TIMEOUT", "SYSTEM_PROMPT",
     }:
@@ -102,6 +102,26 @@ def _restaura_estado_modular():
             vars(mod).pop(nome, None)
         else:
             setattr(mod, nome, valor)
+
+
+@pytest.fixture(autouse=True)
+def _sem_palco_nem_bolinha_reais(monkeypatch, tmp_path):
+    """A explicação e a bolinha da voz falam com o Hyprland e com $XDG_RUNTIME_DIR:
+    nos testes, uma pasta própria e nenhuma janela de verdade é achada ou movida."""
+    from agente.acoes import _orbe, explicar
+
+    pasta = tmp_path / "runtime"
+    pasta.mkdir()
+    monkeypatch.setattr(explicar, "_pasta", lambda: pasta)
+    monkeypatch.setattr(_orbe, "_arquivo", lambda: pasta / "metis-orbe.json")
+    monkeypatch.setattr(_orbe, "achar", lambda: None)
+    from agente.gui import cliques
+
+    # o passo a passo nunca lê o mouse/touchpad de verdade nos testes
+    monkeypatch.setattr(cliques.EscutaDeCliques, "iniciar", lambda self: False)
+    from agente.gui import palco
+
+    monkeypatch.setattr(palco, "posicao_do_cursor", lambda: None)   # nem o cursor de verdade
 
 
 @pytest.fixture(autouse=True)

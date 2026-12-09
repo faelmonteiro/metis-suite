@@ -103,11 +103,6 @@ _ai_save_provider_state() {
       num="1"
       default_prov="ollama"
       ;;
-    G4F|2|WEB)
-      label="Web: G4F"
-      num="2"
-      default_prov="g4f"
-      ;;
     GEMINI|3)
       label="API: Gemini"
       num="3"

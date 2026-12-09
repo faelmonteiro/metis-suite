@@ -1,14 +1,7 @@
 {
-  "active_model": "gpt-4o",
-  "active_provider": "g4f",
+  "active_model": "llama3.2:3b",
+  "active_provider": "ollama",
   "builtin_models": {
-    "G4F": [
-      "gpt-4o-mini",
-      "gpt-4o",
-      "deepseek-r1",
-      "llama-3.3-70b",
-      "qwen-2.5-coder-32b"
-    ],
     "Gemini": [
       "gemini-2.0-flash",
       "gemini-2.0-flash-lite",
@@ -53,7 +46,6 @@
   ],
   "preferences": {
     "active_models": {
-      "g4f": "gpt-4o",
       "gemini": "gemini-2.0-flash",
       "groq": "llama-3.3-70b-versatile",
       "nvidia": "meta/llama-3.2-11b-vision-instruct",
@@ -63,8 +55,8 @@
     "copy_btn_enabled": true,
     "font_family": "default",
     "font_size": "medium",
-    "last_active_model": "gpt-4o",
-    "last_active_provider": "g4f",
+    "last_active_model": "llama3.2:3b",
+    "last_active_provider": "ollama",
     "neon_glow": false,
     "theme_id": "metis_oracle",
     "web_search_enabled": false,
@@ -75,10 +67,6 @@
     ]
   },
   "removed_models": {
-    "G4F": [
-      "claude-3-5-sonnet",
-      "gemini-2.0-flash"
-    ],
     "Gemini": [
       "gemini-1.5-flash",
       "gemini-1.5-pro",

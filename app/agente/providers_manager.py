@@ -42,16 +42,6 @@ from agente.models import (
 DEFAULT_MODELS = BUILTIN_MODELS
 
 
-def carregar_dados() -> dict:
-    """Carrega o arquivo config_models.json (compatibilidade)."""
-    return load_config()
-
-
-def salvar_dados(dados: dict) -> None:
-    """Salva os dados no arquivo config_models.json com gravação atômica (compatibilidade)."""
-    save_config(dados)
-
-
 def salvar_variavel_env(chave: str, valor: str) -> None:
     """Salva ou atualiza uma variável no arquivo .env (compatibilidade)."""
     save_env_var(chave, valor)

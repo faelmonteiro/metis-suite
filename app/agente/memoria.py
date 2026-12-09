@@ -140,13 +140,17 @@ def limpar() -> list[dict]:
 
 
 def texto_para_prompt() -> str:
-    """Bloco para o fim do prompt de sistema; vazio sem memória."""
+    """Bloco para o fim do prompt de sistema: os fatos e a lista de habilidades
+    aprendidas (`agente.habilidades`); vazio sem nenhum dos dois."""
+    from agente.habilidades import texto_para_prompt as habilidades_para_prompt
+
     fatos = carregar()
-    if not fatos:
-        return ""
-    linhas = "\n".join(f"- {f['fato']}" for f in fatos)
-    return (
-        "\n\nMEMÓRIA — o que você já sabe sobre o usuário, de conversas anteriores:\n"
-        f"{linhas}\n"
-        "Use isso com naturalidade quando ajudar; não repita a lista sem ele pedir."
-    )
+    bloco = ""
+    if fatos:
+        linhas = "\n".join(f"- {f['fato']}" for f in fatos)
+        bloco = (
+            "\n\nMEMÓRIA — o que você já sabe sobre o usuário, de conversas anteriores:\n"
+            f"{linhas}\n"
+            "Use isso com naturalidade quando ajudar; não repita a lista sem ele pedir."
+        )
+    return bloco + habilidades_para_prompt()

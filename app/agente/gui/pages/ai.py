@@ -78,7 +78,6 @@ from agente.services import (
     searxng_service,
     ollama_service,
 )
-from agente.services.g4f_service import G4F_AVAILABLE_MODELS, G4F_DEFAULT_MODEL
 from agente.utils import (
     sanitizar_nome_sessao,
     limitar_texto,
@@ -379,8 +378,6 @@ class AiMixin:
              "⚡ **Provedor alterado para Groq Cloud!**\n\n> 💡 **Modelo Ativo:** `{mod}`"),
             ("nvidia", "activate_nvidia", getattr(config, "NVIDIA_MODEL", "meta/llama-3.1-70b-instruct"),
              "🟢 **Provedor alterado para NVIDIA NIM!**\n\n> 💡 **Modelo Ativo:** `{mod}`"),
-            ("g4f", "activate_g4f", G4F_DEFAULT_MODEL,
-             "🌐 **Provedor alterado para G4F Free!**\n\n> 💡 **Modelo Ativo:** `{mod}`"),
         )
         for chave, metodo, padrao, modelo_de in conhecidos:
             if first_tok == chave:
@@ -417,11 +414,6 @@ class AiMixin:
             return (
                 f"🟢 **Provedor alterado para NVIDIA NIM!**\n\n> 💡 **Modelo Ativo:** `{arg}`",
                 lambda: self.activate_nvidia(arg),
-            )
-        if arg in G4F_AVAILABLE_MODELS:
-            return (
-                f"🌐 **Provedor alterado para G4F Free!**\n\n> 💡 **Modelo Ativo:** `{arg}`",
-                lambda: self.activate_g4f(arg),
             )
 
         self.open_oracles_page()

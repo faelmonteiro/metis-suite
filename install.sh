@@ -127,7 +127,7 @@ install_system_deps() {
 
     # Pré-verificação: se as dependências essenciais já estão instaladas, evita invocar sudo
     local deps_ok=1
-    for c in python3 curl git jq fc-cache fzf; do
+    for c in python3 curl git jq fc-cache fzf tesseract; do
         if ! command -v "$c" &>/dev/null; then
             deps_ok=0
             break
@@ -164,32 +164,40 @@ install_system_deps() {
         # nesta versão da distro, não derruba os pacotes acima.
         sudo apt-get install -y -qq libwebkit2gtk-4.1-0 libgtk-3-0 2>/dev/null || \
             echo -e "${YELLOW}  ⚠️ WebKitGTK 4.1 não encontrado nos repositórios: o Metis Screen (Ctrl+Shift+E) pode não abrir.${NC}"
+        # OCR local (tesseract, português + inglês): opcional.
+        sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-por 2>/dev/null || \
+            echo -e "${YELLOW}  ⚠️ tesseract não instalado: o OCR (Alt+O do Metis Vision e os cliques pelo texto da tela) não vai funcionar.${NC}"
         echo -e "${GREEN}  ✅ Dependências do sistema instaladas com sucesso (Kitty + ZSH incluídos).${NC}"
     elif command -v dnf &>/dev/null; then
         echo -e "  ${CYAN_SOFT}📦 Distribuição baseada em Fedora/RedHat detectada (DNF).${NC}"
         sudo dnf install -y python3 python3-pip kitty zsh fzf curl git jq wl-clipboard xclip fontconfig mesa-libGL mesa-libEGL libxkbcommon-x11 xcb-util-cursor
         sudo dnf install -y webkit2gtk4.1 gtk3 || echo -e "${YELLOW}  ⚠️ WebKitGTK 4.1 não instalado: o Metis Screen pode não abrir.${NC}"
+        sudo dnf install -y tesseract tesseract-langpack-por || echo -e "${YELLOW}  ⚠️ tesseract não instalado: o OCR (Alt+O do Metis Vision e os cliques pelo texto da tela) não vai funcionar.${NC}"
         echo -e "${GREEN}  ✅ Dependências instaladas com sucesso.${NC}"
     elif command -v pacman &>/dev/null; then
         echo -e "  ${CYAN_SOFT}📦 Distribuição baseada em Arch Linux detectada (Pacman).${NC}"
         # -S --needed, nunca -Sy: sincronizar o banco sem atualizar o sistema é
         # "atualização parcial", que o Arch não suporta e pode quebrar pacotes.
         sudo pacman -S --needed --noconfirm python python-pip kitty zsh fzf curl git jq wl-clipboard xclip fontconfig libglvnd libxkbcommon-x11 xcb-util-cursor webkit2gtk-4.1 gtk3
+        sudo pacman -S --needed --noconfirm tesseract tesseract-data-por tesseract-data-eng || echo -e "${YELLOW}  ⚠️ tesseract não instalado: o OCR (Alt+O do Metis Vision e os cliques pelo texto da tela) não vai funcionar.${NC}"
         echo -e "${GREEN}  ✅ Dependências instaladas com sucesso.${NC}"
     elif command -v zypper &>/dev/null; then
         echo -e "  ${CYAN_SOFT}📦 Distribuição openSUSE detectada (Zypper).${NC}"
         sudo zypper install -y python3 python3-pip kitty zsh fzf curl git jq wl-clipboard xclip fontconfig libglvnd libxkbcommon-x11-0 libxcb-cursor0
         sudo zypper install -y libwebkit2gtk-4_1-0 libgtk-3-0 || echo -e "${YELLOW}  ⚠️ WebKitGTK 4.1 não instalado: o Metis Screen pode não abrir.${NC}"
+        sudo zypper install -y tesseract-ocr tesseract-ocr-traineddata-portuguese tesseract-ocr-traineddata-english || echo -e "${YELLOW}  ⚠️ tesseract não instalado: o OCR (Alt+O do Metis Vision e os cliques pelo texto da tela) não vai funcionar.${NC}"
         echo -e "${GREEN}  ✅ Dependências instaladas com sucesso.${NC}"
     elif command -v xbps-install &>/dev/null; then
         echo -e "  ${CYAN_SOFT}📦 Distribuição Void Linux detectada (XBPS).${NC}"
         sudo xbps-install -Sy python3 python3-pip kitty zsh fzf curl git jq wl-clipboard xclip fontconfig
         sudo xbps-install -y libwebkit2gtk41 gtk+3 || echo -e "${YELLOW}  ⚠️ WebKitGTK 4.1 não instalado: o Metis Screen pode não abrir.${NC}"
+        sudo xbps-install -y tesseract-ocr tesseract-ocr-por tesseract-ocr-eng || echo -e "${YELLOW}  ⚠️ tesseract não instalado: o OCR (Alt+O do Metis Vision e os cliques pelo texto da tela) não vai funcionar.${NC}"
         echo -e "${GREEN}  ✅ Dependências instaladas com sucesso.${NC}"
     elif command -v apk &>/dev/null; then
         echo -e "  ${CYAN_SOFT}📦 Distribuição Alpine Linux detectada (APK).${NC}"
         sudo apk add python3 py3-pip kitty zsh fzf curl git jq wl-clipboard xclip fontconfig
         sudo apk add webkit2gtk-4.1 gtk+3.0 || echo -e "${YELLOW}  ⚠️ WebKitGTK 4.1 não instalado: o Metis Screen pode não abrir.${NC}"
+        sudo apk add tesseract-ocr tesseract-ocr-data-por tesseract-ocr-data-eng || echo -e "${YELLOW}  ⚠️ tesseract não instalado: o OCR (Alt+O do Metis Vision e os cliques pelo texto da tela) não vai funcionar.${NC}"
         echo -e "${GREEN}  ✅ Dependências instaladas com sucesso.${NC}"
     else
         echo -e "${RED}  ❌ Gerenciador de pacotes não identificado automaticamente.${NC}"
@@ -245,16 +253,9 @@ python3 -m venv "$INSTALL_DIR/venv"
 "$INSTALL_DIR/venv/bin/pip" install --upgrade pip --quiet
 
 echo -e "  ${GRAY}Instalando dependências (Core, Terminal e GUI PyQt6)...${NC}"
-# O G4F (provedor gratuito opcional) é o pacote que mais falha ao instalar:
-# vai separado, para que uma falha dele não deixe o resto sem instalar.
 # Os erros do pip ficam visíveis.
-REQ_CORE="$(mktemp)"
-grep -vE '^[[:space:]]*(g4f|curl_cffi)([<>=!~ ]|$)' "$INSTALL_DIR/requirements.txt" > "$REQ_CORE"
-"$INSTALL_DIR/venv/bin/pip" install -r "$REQ_CORE" --quiet || \
+"$INSTALL_DIR/venv/bin/pip" install -r "$INSTALL_DIR/requirements.txt" --quiet || \
     echo -e "  ${RED}❌ Falha ao instalar dependências do Metis (veja as mensagens do pip acima).${NC}"
-rm -f "$REQ_CORE"
-"$INSTALL_DIR/venv/bin/pip" install "g4f>=0.3.0" "curl_cffi>=0.7.0" --quiet || \
-    echo -e "  ${YELLOW}⚠️ G4F (opcional) não instalado; os outros provedores funcionam normalmente.${NC}"
 "$INSTALL_DIR/venv/bin/pip" install -e "$INSTALL_DIR" --no-deps --quiet || echo -e "  ${YELLOW}⚠️ Falha ao instalar pacote local${NC}"
 
 if ! "$INSTALL_DIR/venv/bin/python" -c "import httpx, dotenv, psutil, numpy, ddgs, PIL, websockets, openpyxl" 2>/dev/null; then

@@ -168,8 +168,8 @@ zshaddhistory() {
 
   # Regra C: Perguntas, ferramentas de IA e prompts limpos -> Salva no HISTÓRICO DE IA
   local is_ai_prompt=0
-  if [[ "$single_line" =~ '(^|[[:space:]])(\||\&\&|\;)[[:space:]]*(ia|ai|aiman|explain_screen|opencode|agy|openclaude|copilot|metis|gqwen|g4f)($|[[:space:]])' ]] || \
-     [[ "$single_line" =~ '^(ia|ai|aiman|explain_screen|opencode|agy|openclaude|copilot|metis|gqwen|g4f)($|[[:space:]])' ]] || \
+  if [[ "$single_line" =~ '(^|[[:space:]])(\||\&\&|\;)[[:space:]]*(ia|ai|aiman|explain_screen|opencode|agy|openclaude|copilot|metis|gqwen)($|[[:space:]])' ]] || \
+     [[ "$single_line" =~ '^(ia|ai|aiman|explain_screen|opencode|agy|openclaude|copilot|metis|gqwen)($|[[:space:]])' ]] || \
      [[ "$single_line" =~ '^(como|qual|quais|porque|pq|onde|quando|quem|quanto|quantos|quero|queria|preciso|ajuda|criar|fazer|comando|descompactar|resetar|renomear)([[:space:]]|$)' ]]; then
     is_ai_prompt=1
   fi

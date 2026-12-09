@@ -329,7 +329,7 @@ def main():
         builtin_providers = [
             (name, name.strip().lower())
             for name, models in builtin_models.items()
-            if models and name.strip().lower() not in ("ollama", "g4f")
+            if models and name.strip().lower() != "ollama"
         ]
         for name, key in builtin_providers:
             key_lower = key.strip().lower()
@@ -412,8 +412,8 @@ def main():
                 save_env_var(env_key, srv_model)
                 env_synced.append(f"{env_key}={srv_model}")
 
-        # Builtin modelos (Ollama, G4F)
-        for b_key in ["ollama", "g4f"]:
+        # Builtin modelos (Ollama)
+        for b_key in ["ollama"]:
             b_model = active_models.get(b_key) or get_provider_active_model(b_key)
             if b_model:
                 env_key = f"{b_key.upper()}_MODEL"
@@ -425,7 +425,7 @@ def main():
         # no repositório para manter igual.
 
         # 4. Exibe resumo amigável ao usuário
-        prov_display = clean_provider.upper() if clean_provider in ("nvidia", "g4f") else clean_provider.title()
+        prov_display = clean_provider.upper() if clean_provider == "nvidia" else clean_provider.title()
         print(f"\033[1;32m✓ Provedor Ativo:\033[0m {prov_display} \033[90m({active_model})\033[0m")
         print("\033[1;33m✓ Modelos Sincronizados no .env:\033[0m")
         for item in env_synced:

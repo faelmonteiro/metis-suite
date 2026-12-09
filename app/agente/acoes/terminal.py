@@ -330,24 +330,14 @@ def executar_comando(comando: str, motivo: str = "", tempo_limite: int = TEMPO_P
 ACOES = [
     {
         "nome": "executar_comando",
-        "descricao": (
-            "Roda um comando bash no Arch Linux do usuário e devolve a saída. Use para o "
-            "que nenhuma outra ferramenta faz (instalar com pacman/yay, arquivos, ffmpeg,"
-            " consultas). Roda escondido: use comandos não interativos (--noconfirm, -y);"
-            " sudo pede a senha ao usuário. mostrar=true abre a janela do terminal, SÓ se"
-            " ele pedir para ver o comando ou abrir o terminal. Comandos que mudam algo "
-            "ele aprova antes. Um comando por vez."
-        ),
+        "descricao": "Roda um comando bash no Arch e devolve a saída; para o que nenhuma outra ferramenta faz. Roda escondido: use flags não interativas (--noconfirm, -y); sudo pede a senha ao usuário; o que muda algo ele aprova. mostrar=true só se ele pedir para ver o comando ou abrir o terminal. Um comando por vez.",
         "parametros": {
             "type": "object",
             "properties": {
-                "comando": {"type": "string", "description": "O comando bash completo."},
-                "motivo": {"type": "string",
-                           "description": "Em poucas palavras, o que o comando faz (mostrado ao usuário)."},
-                "mostrar": {"type": "boolean",
-                            "description": "true só se o usuário pediu para ver o comando/abrir o terminal."},
-                "tempo_limite": {"type": "integer",
-                                 "description": "Segundos antes de interromper (padrão 60, máximo 600)."},
+                "comando": {"type": "string"},
+                "motivo": {"type": "string", "description": "O que faz, em poucas palavras."},
+                "mostrar": {"type": "boolean"},
+                "tempo_limite": {"type": "integer", "description": "Segundos (padrão 60, máx. 600)."},
             },
             "required": ["comando"],
         },

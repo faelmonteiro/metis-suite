@@ -46,20 +46,6 @@ def listar_modelos() -> list:
 # Heurística de intenção: detecta se a mensagem do usuário é uma
 # CONSULTA conceitual (não requer tools) ou uma AÇÃO (requer tools).
 # ---------------------------------------------------------------------------
-_CONSULTA_PATTERNS = re.compile(
-    r"(?i)"
-    r"(?:quais?\s+(?:s[aã]o|comandos?|fun[cç][oõ]es?))"       # "quais são", "quais comandos"
-    r"|(?:(?:me\s+)?(?:liste|explique|ensine|mostre)\s+(?:comandos?|como))"  # "me liste comandos"
-    r"|(?:comandos?\s+(?:b[aá]sicos?|simples|[uú]teis|para|do|de|no)\b)"   # "comandos básicos para linux"
-    r"|(?:como\s+(?:fa[cç]o|funciona|usar?|instalar?))"        # "como faço para..."
-    r"|(?:o\s+que\s+[eé])"                                     # "o que é"
-    r"|(?:diferen[cç]a\s+entre)"                               # "diferença entre"
-    r"|(?:para\s+que\s+serve)"                                 # "para que serve"
-    r"|(?:me\s+(?:diga|fale|conte)\b)"                         # "me diga", "me fale"
-    r"|(?:quando\s+(?:usar?|devo))"                            # "quando usar"
-    r"|(?:por\s*que\s+(?:o|a|usar?))"                          # "por que o..." / "por que usar"
-)
-
 _ACAO_PATTERNS = re.compile(
     r"(?i)"
     r"(?:(?:^|\s)(?:leia|lê|abra|abre|veja|cria|crie|salve|salva|"

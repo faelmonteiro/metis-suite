@@ -49,6 +49,7 @@ from .preferences import (
     save_env_var,
     remove_env_var,
     save_provider_state,
+    save_provider_marker_files,
 )
 
 __all__ = [
@@ -98,4 +99,5 @@ __all__ = [
     "save_env_var",
     "remove_env_var",
     "save_provider_state",
+    "save_provider_marker_files",
 ]

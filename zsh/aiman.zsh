@@ -1,7 +1,7 @@
 #!/usr/bin/env zsh
 # =============================================================================
 # aiman.zsh - O Man Page do Futuro
-# Conectado à IA ativa selecionada no Ctrl+G (Ollama, Gemini, Groq, NVIDIA ou G4F)
+# Conectado à IA ativa selecionada no Ctrl+G (Ollama, Gemini, Groq ou NVIDIA)
 #
 # Uso:
 #   aiman <comando>

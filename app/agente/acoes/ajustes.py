@@ -252,12 +252,12 @@ def energia(acao: str, minutos: int = 0) -> str:
 ACOES = [
     {
         "nome": "ajustar_brilho",
-        "descricao": "Brilho da tela: consultar, definir um valor em %, subir ou baixar (passo em valor, padrão 10).",
+        "descricao": "Brilho da tela: consultar, definir em %, subir ou baixar.",
         "parametros": {
             "type": "object",
             "properties": {
                 "acao": {"type": "string", "enum": ["consultar", "definir", "subir", "baixar"]},
-                "valor": {"type": "integer", "description": "% para definir, ou o passo de subir/baixar."},
+                "valor": {"type": "integer", "description": "% para definir, ou o passo (padrão 10)."},
             },
             "required": ["acao"],
         },
@@ -265,15 +265,12 @@ ACOES = [
     },
     {
         "nome": "controlar_wifi",
-        "descricao": (
-            "Wi-Fi: consultar a rede atual, listar redes, ligar, desligar ou conectar numa rede "
-            "já salva (pelo nome)."
-        ),
+        "descricao": "Wi-Fi: consultar, listar redes, ligar, desligar ou conectar numa rede salva.",
         "parametros": {
             "type": "object",
             "properties": {
                 "acao": {"type": "string", "enum": ["consultar", "listar", "ligar", "desligar", "conectar"]},
-                "rede": {"type": "string", "description": "Nome da rede, para conectar."},
+                "rede": {"type": "string"},
             },
             "required": ["acao"],
         },
@@ -281,16 +278,13 @@ ACOES = [
     },
     {
         "nome": "controlar_bluetooth",
-        "descricao": (
-            "Bluetooth: consultar, listar pareados, ligar, desligar, conectar ou desconectar um "
-            "aparelho pareado pelo nome ('conecta o fone', 'Buds')."
-        ),
+        "descricao": "Bluetooth: consultar, listar pareados, ligar, desligar, conectar ou desconectar um aparelho pareado.",
         "parametros": {
             "type": "object",
             "properties": {
                 "acao": {"type": "string",
                          "enum": ["consultar", "listar", "ligar", "desligar", "conectar", "desconectar"]},
-                "aparelho": {"type": "string", "description": "Parte do nome do aparelho."},
+                "aparelho": {"type": "string", "description": "Parte do nome."},
             },
             "required": ["acao"],
         },
@@ -298,18 +292,14 @@ ACOES = [
     },
     {
         "nome": "energia",
-        "descricao": (
-            "Bloqueia, suspende, desliga, reinicia ou sai da sessão (agora ou em N "
-            "minutos; cancelar desfaz o agendado); também troca ou consulta o modo de "
-            "energia. Só quando ele pedir."
-        ),
+        "descricao": "Bloqueia, suspende, desliga, reinicia ou sai da sessão (agora ou em N minutos; cancelar desfaz o agendado); troca ou consulta o modo de energia. Só quando ele pedir.",
         "parametros": {
             "type": "object",
             "properties": {
                 "acao": {"type": "string",
                          "enum": ["bloquear", "suspender", "desligar", "reiniciar", "sair", "cancelar",
                                   "economia", "equilibrado", "desempenho", "consultar"]},
-                "minutos": {"type": "integer", "description": "Esperar N minutos antes (0 = agora)."},
+                "minutos": {"type": "integer", "description": "0 = agora."},
             },
             "required": ["acao"],
         },

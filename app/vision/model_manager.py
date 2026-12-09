@@ -61,7 +61,6 @@ PROVIDER_ICONS = {
     "openrouter": "🌐",
     "ollama": "🦙",
     "groq": "🚀",
-    "g4f": "🤖",
     "anthropic": "🧠",
     "openai": "🔮",
     "mistral": "🌪️",
@@ -72,27 +71,13 @@ def get_provider_icon(provider: str) -> str:
     return PROVIDER_ICONS.get(provider.lower(), "🤖")
 
 
-# G4F e OpenAI servem os mesmos modelos OpenAI. O usuário os trata como o
-# mesmo provedor, então a Vision exibe um único grupo (G4F, o gratuito) para
-# não mostrar dois menus idênticos no seletor (Super+Z).
-_VISION_PROVIDER_ALIASES = {"openai": "g4f"}
-
-
 def _vision_provider_key(provider: str) -> str:
     """Chave canônica usada apenas pela Vision."""
-    key = str(provider).strip().lower()
-    return _VISION_PROVIDER_ALIASES.get(key, key)
+    return str(provider).strip().lower()
 
 
 def get_models_for_provider(provider: str) -> List[str]:
-    """Modelos do provedor, com G4F e OpenAI unificados (sem duplicatas)."""
-    key = _vision_provider_key(provider)
-    if key == "g4f":
-        models = list(_get_models_for_provider_base("G4F"))
-        for model in _get_models_for_provider_base("OpenAI"):
-            if model not in models:
-                models.append(model)
-        return models
+    """Modelos cadastrados para o provedor."""
     return _get_models_for_provider_base(provider)
 
 
@@ -176,8 +161,6 @@ def get_grouped_model_list() -> List[Dict]:
     for prov_name, models_list in cfg_builtin.items():
         canon_name = _canonical_provider_name(prov_name)
         prov_key = _vision_provider_key(canon_name.lower())
-        if prov_key == "g4f":
-            canon_name = "G4F"
         icon = get_provider_icon(prov_key)
 
         if prov_key not in grouped_by_key:
@@ -207,8 +190,6 @@ def get_grouped_model_list() -> List[Dict]:
         else:
             canon_name = _canonical_provider_name(srv_nome)
             canon_key = _vision_provider_key(canon_name.lower())
-            if canon_key == "g4f":
-                canon_name = "G4F"
 
         icon = get_provider_icon(canon_key)
         srv_models = list(srv.get("modelos", []))
@@ -364,7 +345,7 @@ def remove_model_from_provider(provider: str, model_id: str) -> bool:
 
 
 def get_models_for_provider_vision(provider: str) -> List[str]:
-    """Alias de retrocompatibilidade (já unifica G4F e OpenAI)."""
+    """Alias de retrocompatibilidade."""
     return get_models_for_provider(provider)
 
 

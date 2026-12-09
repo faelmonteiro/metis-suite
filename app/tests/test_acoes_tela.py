@@ -104,6 +104,42 @@ class TestOlharTela(unittest.TestCase):
             r = acoes.executar("olhar_tela", {"pergunta": "oi"})
         self.assertIn("nuvem", r)
 
+    def test_area_marcada_com_o_mouse(self):
+        def rodar(args, timeout=5.0):
+            self.comandos.append(args)
+            if args[0] == "slurp":
+                return "120,80 400x300\n"
+            with open(args[-1], "wb") as f:
+                f.write(b"\xff\xd8JPEG")
+            return ""
+
+        with mock.patch.object(tela, "rodar", rodar), self._responder():
+            r = tela.olhar_tela("o que é isso?", onde="area")
+        self.assertEqual(self.comandos[0][0], "slurp")
+        grim = self.comandos[1]
+        self.assertEqual(grim[grim.index("-g") + 1], "120,80 400x300")
+        self.assertIn("área que você marcou", r)
+
+    def test_area_cancelada_com_esc(self):
+        def rodar(args, timeout=5.0):
+            raise tela.ErroDeAcao("selection cancelled")
+
+        with mock.patch.object(tela, "rodar", rodar), self._responder():
+            r = acoes.executar("olhar_tela", {"pergunta": "isso", "onde": "area"})
+        self.assertIn("Cancelado", r)
+        self.assertEqual(self.pedidos, [])  # nada foi mandado ao modelo
+
+    def test_no_live_a_imagem_vai_para_a_propria_conversa(self):
+        from agente.acoes import base
+
+        entregues = []
+        with self._responder(), base.com_olhos(lambda dados, tipo: entregues.append((dados, tipo))):
+            r = tela.olhar_tela("que erro é esse?")
+        self.assertEqual(entregues, [(b"\xff\xd8JPEG", "image/jpeg")])
+        self.assertEqual(self.pedidos, [])  # nenhum segundo modelo foi chamado
+        self.assertIn("que erro é esse?", r)
+        self.assertIn("Loja — Firefox", r)
+
     def test_registrada_e_avisa_que_so_quando_pedir(self):
         decl = {d["function"]["name"]: d["function"] for d in acoes.declaracoes_openai()}
         self.assertIn("olhar_tela", decl)

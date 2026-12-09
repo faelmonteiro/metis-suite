@@ -1,6 +1,7 @@
 """
 Motor de Inteligência Artificial para Análise Visual.
-Suporta múltiplos provedores (NVIDIA NIM, Google Gemini, OpenRouter e Ollama) com streaming em tempo real.
+Suporta múltiplos provedores (NVIDIA NIM, Google Gemini, OpenRouter, Groq, Ollama
+e servidores customizados do Metis) com streaming em tempo real.
 """
 
 import logging
@@ -100,6 +101,43 @@ def close_vision_client():
 
 atexit.register(close_vision_client)
 
+
+
+class VisionEngineError(RuntimeError):
+    """Falha do provedor de IA (chave ausente, HTTP != 200, conexão, provedor desconhecido).
+
+    É levantada em vez de virar texto da resposta: antes o "⚠️ Erro na API"
+    chegava à UI como se fosse a resposta do modelo, entrava no histórico e
+    podia até ser gravado no arquivo pedido com "salve em ...".
+    """
+
+
+# Provedores OpenAI-compatíveis nativos: (URL base, variável da chave, modelo reserva).
+_PROVEDORES_OPENAI = {
+    "nvidia": ("https://integrate.api.nvidia.com/v1", "NVIDIA_API_KEY", "meta/llama-3.2-11b-vision-instruct"),
+    "openrouter": ("https://openrouter.ai/api/v1", "OPENROUTER_API_KEY", "google/gemini-2.0-flash-exp:free"),
+    "groq": ("https://api.groq.com/openai/v1", "GROQ_API_KEY", "meta-llama/llama-4-scout-17b-16e-instruct"),
+}
+
+
+def _mensagem_http(status: int, corpo: str) -> str:
+    """Mensagem de erro com o motivo que a API devolveu (antes só o código aparecia)."""
+    if status == 429:
+        return "Limite de requisições (Rate Limit) atingido no modelo atual. Experimente selecionar outro modelo no topo!"
+    detalhe = ""
+    try:
+        dados = json.loads(corpo)
+        erro = dados.get("error", dados) if isinstance(dados, dict) else dados
+        if isinstance(erro, dict):
+            detalhe = str(erro.get("message") or erro.get("detail") or "")
+        elif isinstance(erro, str):
+            detalhe = erro
+    except (ValueError, TypeError):
+        detalhe = corpo
+    detalhe = " ".join(str(detalhe).split())[:300]
+    return f"Erro na API ({status})" + (f": {detalhe}" if detalhe else "")
+
+
 class VisionAIEngine:
     def __init__(self, provider: Optional[str] = None, model: Optional[str] = None):
         self.provider = provider or config.DEFAULT_PROVIDER
@@ -108,10 +146,11 @@ class VisionAIEngine:
     @staticmethod
     def _parse_openai_sse_stream(response: httpx.Response) -> Generator[str, None, None]:
         """Parseia stream SSE no padrão OpenAI usando a implementação compartilhada."""
-        # O parse_openai_sse_stream compartilhado espera um iterador de linhas e um dict para tool_calls
-        # Como Vision não usa tool_calls, passamos um dict vazio
+        # Vision não usa tool_calls: o mapa só existe para cumprir a assinatura.
         tool_calls_map: dict = {}
         yield from parse_openai_sse_stream(response.iter_lines(), tool_calls_map)
+
+    # ------------------------------------------------------------------ API
 
     def chat_multiturn_stream(
         self,
@@ -120,153 +159,27 @@ class VisionAIEngine:
         system_instruction: Optional[str] = None
     ) -> Generator[str, None, None]:
         """
-        Permite conversação contínua (perguntas de acompanhamento) mantendo o contexto da tela.
-        messages: Lista de dicionários [{'role': 'user'|'assistant', 'content': '...'}]
+        Conversa contínua (perguntas de acompanhamento) mantendo o contexto da tela.
+        messages: [{'role': 'user'|'assistant', 'content': '...'}]; a imagem, se houver,
+        vai junto da primeira mensagem do usuário.
+
+        Levanta VisionEngineError em qualquer falha do provedor.
         """
         sys_prompt = system_instruction or config.SYSTEM_PROMPT
-        b64_image = base64.b64encode(image_bytes).decode("utf-8") if image_bytes else None
+        prov = (self.provider or "").lower()
 
-        # Monta lista de mensagens no padrão OpenAI/NVIDIA/OpenRouter
-        formatted_messages = [{"role": "system", "content": sys_prompt}]
-        
-        for i, msg in enumerate(messages):
-            role = msg.get("role", "user")
-            text_content = msg.get("content", "")
-            
-            # Se for a primeira mensagem do usuário e houver imagem, anexa a imagem nela
-            if i == 0 and role == "user" and b64_image:
-                mime = _mime_da_imagem(image_bytes) or _MIME_FALLBACK
-                formatted_messages.append({
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": text_content},
-                        {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64_image}"}}
-                    ]
-                })
-            else:
-                formatted_messages.append({
-                    "role": role,
-                    "content": text_content
-                })
+        if prov == "gemini" and config.GEMINI_API_KEY.startswith("AIzaSy"):
+            yield from self._stream_gemini(messages, image_bytes, sys_prompt)
+            return
+        if prov == "ollama":
+            yield from self._stream_ollama(messages, image_bytes, sys_prompt)
+            return
 
-        prov = self.provider.lower()
-        base_url = None
-        api_key = None
-        model = self.model
-
-        if prov == "nvidia":
-            base_url = "https://integrate.api.nvidia.com/v1"
-            api_key = config.NVIDIA_API_KEY
-            model = self.model or "meta/llama-3.2-11b-vision-instruct"
-        elif prov == "openrouter":
-            base_url = "https://openrouter.ai/api/v1"
-            api_key = config.OPENROUTER_API_KEY
-            model = self.model or "google/gemini-2.0-flash-exp:free"
-        elif prov == "groq":
-            base_url = "https://api.groq.com/openai/v1"
-            api_key = config.GROQ_API_KEY
-            model = self.model or "llama-3.2-11b-vision-preview"
-        elif prov == "gemini" and config.GEMINI_API_KEY.startswith("AIzaSy"):
-            try:
-                from google import genai
-                from google.genai import types
-
-                client = genai.Client(api_key=config.GEMINI_API_KEY)
-                contents = []
-                for i, msg in enumerate(messages):
-                    role = "user" if msg.get("role") == "user" else "model"
-                    text_content = msg.get("content", "")
-                    if i == 0 and role == "user" and image_bytes:
-                        contents.append(types.Content(role=role, parts=[types.Part.from_bytes(data=image_bytes, mime_type=_mime_da_imagem(image_bytes) or _MIME_FALLBACK), types.Part.from_text(text=text_content)]))
-                    else:
-                        contents.append(types.Content(role=role, parts=[types.Part.from_text(text=text_content)]))
-
-                response = client.models.generate_content_stream(
-                    model=self.model or "gemini-2.0-flash",
-                    contents=contents,
-                    config=types.GenerateContentConfig(system_instruction=sys_prompt, temperature=0.2)
-                )
-                for chunk in response:
-                    if chunk.text:
-                        yield chunk.text
-                return
-            except Exception as e:
-                yield f"⚠️ Erro no Gemini Multi-turn: {str(e)}"
-                return
-        elif prov == "ollama":
-            url = f"{config.OLLAMA_HOST}/api/chat"
-            ollama_messages = [{"role": "system", "content": sys_prompt}]
-            for i, msg in enumerate(messages):
-                role = msg.get("role", "user")
-                text_content = msg.get("content", "")
-                if i == 0 and role == "user" and b64_image:
-                    ollama_messages.append({"role": "user", "content": text_content, "images": [b64_image]})
-                else:
-                    ollama_messages.append({"role": role, "content": text_content})
-
-            payload = {
-                "model": self.model or config.OLLAMA_VISION_MODEL,
-                "stream": True,
-                "messages": ollama_messages
-            }
-            try:
-                client = _get_vision_client()
-                with client.stream("POST", url, json=payload) as response:
-                    if response.status_code != 200:
-                        yield f"⚠️ Erro no Ollama ({response.status_code}): Verifique se o modelo está baixado."
-                        return
-                    for line in response.iter_lines():
-                        if line:
-                            try:
-                                data = json.loads(line)
-                                content = data.get("message", {}).get("content", "")
-                                if content:
-                                    yield content
-                            except Exception as _silent_e:
-                                logger.debug("Exceção silenciosa tratada: %s", _silent_e, exc_info=True)
-                return
-            except Exception as e:
-                yield f"⚠️ Erro ao conectar ao Ollama: {str(e)}"
-                return
-        else:
-            # Resolução dinâmica de Servidores Customizados cadastrados no Metis
-            from . import model_manager
-            cfg = model_manager.load_models_config()
-            custom_srv = next((s for s in cfg.get("custom_servers", []) if s.get("id", "").lower() == prov or s.get("nome", "").lower() == prov), None)
-            if custom_srv:
-                b_url = custom_srv.get("base_url", "").rstrip("/")
-                if b_url.endswith("/chat/completions"):
-                    b_url = b_url[:-len("/chat/completions")]
-                base_url = b_url
-                k_env = custom_srv.get("api_key_env", f"{custom_srv.get('id', 'custom').upper()}_API_KEY")
-                api_key = os.getenv(k_env, "").strip() or custom_srv.get("api_key", "").strip()
-                model = self.model or custom_srv.get("modelo_atual", "")
-
-        # Padrão OpenAI / NVIDIA / OpenRouter / Groq / Servidores Customizados
-        if api_key and base_url:
-            url = f"{base_url}/chat/completions"
-            headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
-            payload = {
-                "model": model,
-                "stream": True,
-                "max_tokens": DEFAULT_VISION_MAX_TOKENS,
-                "temperature": 0.2,
-                "messages": formatted_messages
-            }
-            try:
-                client = _get_vision_client()
-                with client.stream("POST", url, headers=headers, json=payload) as response:
-                        if response.status_code == 429:
-                            yield "⚠️ Limite de requisições (Rate Limit) atingido no modelo atual. Experimente selecionar outro modelo no topo!"
-                            return
-                        if response.status_code != 200:
-                            yield f"⚠️ Erro na API ({response.status_code})"
-                            return
-                        yield from self._parse_openai_sse_stream(response)
-            except Exception as e:
-                yield f"⚠️ Erro de conexão com {prov.upper()}: {str(e)}"
-        else:
-            yield from self.analyze_text_stream(messages[-1]["content"])
+        base_url, api_key, model = self._resolver_openai(prov)
+        yield from self._stream_openai(
+            prov, base_url, api_key, model,
+            self._mensagens_openai(messages, image_bytes, sys_prompt),
+        )
 
     def analyze_stream(
         self,
@@ -274,86 +187,11 @@ class VisionAIEngine:
         prompt: str,
         system_instruction: Optional[str] = None
     ) -> Generator[str, None, None]:
-        """
-        Analisa a imagem e faz streaming dos blocos de texto gerados.
-        """
-        sys_prompt = system_instruction or config.SYSTEM_PROMPT
-        b64_image = base64.b64encode(image_bytes).decode("utf-8")
-        prov = self.provider.lower()
-
-        if prov == "gemini" and config.GEMINI_API_KEY.startswith("AIzaSy"):
-            yield from self._stream_gemini(image_bytes, prompt, sys_prompt)
-        elif prov == "nvidia":
-            yield from self._stream_openai_compatible(
-                base_url="https://integrate.api.nvidia.com/v1",
-                api_key=config.NVIDIA_API_KEY,
-                model=self.model or "meta/llama-3.2-11b-vision-instruct",
-                b64_image=b64_image,
-                prompt=prompt,
-                system_prompt=sys_prompt
-            )
-        elif prov == "openrouter":
-            yield from self._stream_openai_compatible(
-                base_url="https://openrouter.ai/api/v1",
-                api_key=config.OPENROUTER_API_KEY,
-                model=self.model or "google/gemini-2.0-flash-exp:free",
-                b64_image=b64_image,
-                prompt=prompt,
-                system_prompt=sys_prompt
-            )
-        elif prov == "groq":
-            yield from self._stream_openai_compatible(
-                base_url="https://api.groq.com/openai/v1",
-                api_key=config.GROQ_API_KEY,
-                model=self.model or "llama-3.3-70b-versatile",
-                b64_image=b64_image,
-                prompt=prompt,
-                system_prompt=sys_prompt
-            )
-        elif prov == "ollama":
-            yield from self._stream_ollama(b64_image, prompt, sys_prompt)
-        else:
-            # Verifica servidores customizados
-            from . import model_manager
-            cfg = model_manager.load_models_config()
-            custom_srv = next((s for s in cfg.get("custom_servers", []) if s.get("id", "").lower() == prov or s.get("nome", "").lower() == prov), None)
-            if custom_srv:
-                b_url = custom_srv.get("base_url", "").rstrip("/")
-                if b_url.endswith("/chat/completions"):
-                    b_url = b_url[:-len("/chat/completions")]
-                k_env = custom_srv.get("api_key_env", f"{custom_srv.get('id', 'custom').upper()}_API_KEY")
-                k_val = os.getenv(k_env, "").strip() or custom_srv.get("api_key", "").strip()
-                mod_val = self.model or custom_srv.get("modelo_atual", "")
-                yield from self._stream_openai_compatible(
-                    base_url=b_url,
-                    api_key=k_val,
-                    model=mod_val,
-                    b64_image=b64_image,
-                    prompt=prompt,
-                    system_prompt=sys_prompt
-                )
-            else:
-                # Fallback para NVIDIA ou OpenRouter
-                if config.NVIDIA_API_KEY:
-                    yield from self._stream_openai_compatible(
-                        base_url="https://integrate.api.nvidia.com/v1",
-                        api_key=config.NVIDIA_API_KEY,
-                        model="meta/llama-3.2-11b-vision-instruct",
-                        b64_image=b64_image,
-                        prompt=prompt,
-                        system_prompt=sys_prompt
-                    )
-                elif config.OPENROUTER_API_KEY:
-                    yield from self._stream_openai_compatible(
-                        base_url="https://openrouter.ai/api/v1",
-                        api_key=config.OPENROUTER_API_KEY,
-                        model="google/gemini-2.0-flash-exp:free",
-                        b64_image=b64_image,
-                        prompt=prompt,
-                        system_prompt=sys_prompt
-                    )
-                else:
-                    yield "⚠️ Nenhuma chave de API válida encontrada. Configure GEMINI_API_KEY, NVIDIA_API_KEY ou OPENROUTER_API_KEY no arquivo .env."
+        """Analisa a imagem e faz streaming dos blocos de texto gerados."""
+        yield from self.chat_multiturn_stream(
+            [{"role": "user", "content": prompt}], image_bytes=image_bytes,
+            system_instruction=system_instruction,
+        )
 
     def analyze_text_stream(
         self,
@@ -361,252 +199,169 @@ class VisionAIEngine:
         context: Optional[str] = None,
         system_instruction: Optional[str] = None
     ) -> Generator[str, None, None]:
-        """
-        Processa texto puro ou contexto de arquivos/pastas com streaming.
-        """
-        sys_prompt = system_instruction or config.SYSTEM_PROMPT
+        """Processa texto puro ou contexto de arquivos/pastas com streaming."""
         full_user_prompt = f"{context}\n\n[SOLICITAÇÃO DO USUÁRIO]: {prompt}" if context else prompt
-        prov = self.provider.lower()
+        yield from self.chat_multiturn_stream(
+            [{"role": "user", "content": full_user_prompt}],
+            system_instruction=system_instruction,
+        )
 
-        if prov == "nvidia":
-            yield from self._stream_openai_compatible_text(
-                base_url="https://integrate.api.nvidia.com/v1",
-                api_key=config.NVIDIA_API_KEY,
-                model=self.model or "meta/llama-3.2-11b-vision-instruct",
-                prompt=full_user_prompt,
-                system_prompt=sys_prompt
-            )
-        elif prov == "openrouter":
-            yield from self._stream_openai_compatible_text(
-                base_url="https://openrouter.ai/api/v1",
-                api_key=config.OPENROUTER_API_KEY,
-                model=self.model or "google/gemini-2.0-flash-exp:free",
-                prompt=full_user_prompt,
-                system_prompt=sys_prompt
-            )
-        elif prov == "groq":
-            yield from self._stream_openai_compatible_text(
-                base_url="https://api.groq.com/openai/v1",
-                api_key=config.GROQ_API_KEY,
-                model=self.model or "llama-3.3-70b-versatile",
-                prompt=full_user_prompt,
-                system_prompt=sys_prompt
-            )
-        elif prov == "gemini" and config.GEMINI_API_KEY.startswith("AIzaSy"):
-            try:
-                from google import genai
-                from google.genai import types
-                client = genai.Client(api_key=config.GEMINI_API_KEY)
-                response = client.models.generate_content_stream(
-                    model=self.model or "gemini-2.0-flash",
-                    contents=[full_user_prompt],
-                    config=types.GenerateContentConfig(system_instruction=sys_prompt, temperature=0.2)
-                )
-                for chunk in response:
-                    if chunk.text:
-                        yield chunk.text
-            except Exception as e:
-                yield f"⚠️ Erro no Gemini API: {str(e)}"
-        elif prov == "ollama":
-            url = f"{config.OLLAMA_HOST}/api/chat"
-            payload = {
-                "model": self.model or config.OLLAMA_VISION_MODEL,
-                "stream": True,
-                "messages": [
-                    {"role": "system", "content": sys_prompt},
-                    {"role": "user", "content": full_user_prompt}
-                ]
-            }
-            try:
-                client = _get_vision_client()
-                with client.stream("POST", url, json=payload) as response:
-                    if response.status_code != 200:
-                        yield f"⚠️ Erro no Ollama ({response.status_code}): Verifique se o modelo está baixado."
-                        return
-                    for line in response.iter_lines():
-                        if line:
-                            try:
-                                data = json.loads(line)
-                                content = data.get("message", {}).get("content", "")
-                                if content:
-                                    yield content
-                            except Exception as _silent_e:
-                                logger.debug("Exceção silenciosa tratada: %s", _silent_e, exc_info=True)
-            except Exception as e:
-                yield f"⚠️ Erro ao conectar ao Ollama: {str(e)}"
-        else:
-            # Verifica servidores customizados
-            from . import model_manager
-            cfg = model_manager.load_models_config()
-            custom_srv = next((s for s in cfg.get("custom_servers", []) if s.get("id", "").lower() == prov or s.get("nome", "").lower() == prov), None)
-            if custom_srv:
-                b_url = custom_srv.get("base_url", "").rstrip("/")
-                if b_url.endswith("/chat/completions"):
-                    b_url = b_url[:-len("/chat/completions")]
-                k_env = custom_srv.get("api_key_env", f"{custom_srv.get('id', 'custom').upper()}_API_KEY")
-                k_val = os.getenv(k_env, "").strip() or custom_srv.get("api_key", "").strip()
-                mod_val = self.model or custom_srv.get("modelo_atual", "")
-                yield from self._stream_openai_compatible_text(
-                    base_url=b_url,
-                    api_key=k_val,
-                    model=mod_val,
-                    prompt=full_user_prompt,
-                    system_prompt=sys_prompt
-                )
-            elif config.NVIDIA_API_KEY:
-                yield from self._stream_openai_compatible_text(
-                    base_url="https://integrate.api.nvidia.com/v1",
-                    api_key=config.NVIDIA_API_KEY,
-                    model="meta/llama-3.2-11b-vision-instruct",
-                    prompt=full_user_prompt,
-                    system_prompt=sys_prompt
-                )
+    # ------------------------------------------------------- resolução
 
-    def _stream_openai_compatible_text(
-        self,
-        base_url: str,
-        api_key: str,
-        model: str,
-        prompt: str,
-        system_prompt: str
-    ) -> Generator[str, None, None]:
-        url = f"{base_url}/chat/completions"
-        headers = {
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-        }
-        payload = {
-            "model": model,
-            "stream": True,
-            "max_tokens": DEFAULT_VISION_MAX_TOKENS,
-            "temperature": 0.2,
-            "messages": [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": prompt}
-            ]
-        }
-        try:
-            client = _get_vision_client()
-            with client.stream("POST", url, headers=headers, json=payload) as response:
-                if response.status_code != 200:
-                    yield f"⚠️ Erro na API ({response.status_code})"
-                    return
-                yield from self._parse_openai_sse_stream(response)
-        except Exception as e:
-            yield f"⚠️ Erro de conexão: {str(e)}"
+    def _resolver_openai(self, prov: str) -> Tuple[str, str, str]:
+        """(URL base, chave, modelo) de um provedor OpenAI-compatível.
 
+        Provedor sem chave ou desconhecido vira erro explícito. Antes a Vision
+        caía em silêncio para a NVIDIA só com texto (a captura era descartada)
+        ou, sem chave da NVIDIA, devolvia resposta vazia como "Concluído".
+        """
+        if prov in _PROVEDORES_OPENAI:
+            base_url, var_chave, modelo_reserva = _PROVEDORES_OPENAI[prov]
+            api_key = getattr(config, var_chave, "") or ""
+            if not api_key:
+                raise VisionEngineError(f"Sem chave de API para {prov.upper()}: configure {var_chave} no .env.")
+            return base_url, api_key, self.model or modelo_reserva
 
-    def _stream_openai_compatible(
-        self,
-        base_url: str,
-        api_key: str,
-        model: str,
-        b64_image: str,
-        prompt: str,
-        system_prompt: str
-    ) -> Generator[str, None, None]:
-        url = f"{base_url}/chat/completions"
-        headers = {
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-        }
-        
-        payload = {
-            "model": model,
-            "stream": True,
-            "max_tokens": DEFAULT_VISION_MAX_TOKENS,
-            "temperature": 0.2,
-            "messages": [
-                {"role": "system", "content": system_prompt},
-                {
+        # Servidores customizados cadastrados no Metis
+        from . import model_manager
+        cfg = model_manager.load_models_config()
+        custom_srv = next(
+            (s for s in cfg.get("custom_servers", [])
+             if s.get("id", "").lower() == prov or s.get("nome", "").lower() == prov),
+            None,
+        )
+        if custom_srv:
+            b_url = custom_srv.get("base_url", "").rstrip("/")
+            if b_url.endswith("/chat/completions"):
+                b_url = b_url[:-len("/chat/completions")]
+            if not b_url:
+                raise VisionEngineError(f"O servidor '{custom_srv.get('nome') or prov}' não tem URL cadastrada.")
+            k_env = custom_srv.get("api_key_env", f"{custom_srv.get('id', 'custom').upper()}_API_KEY")
+            api_key = os.getenv(k_env, "").strip() or custom_srv.get("api_key", "").strip()
+            return b_url, api_key, self.model or custom_srv.get("modelo_atual", "")
+
+        if prov == "gemini":
+            raise VisionEngineError("GEMINI_API_KEY ausente ou inválida (a chave do Google AI Studio começa com 'AIzaSy').")
+        raise VisionEngineError(
+            f"O provedor '{prov or '?'}' não funciona na Vision. Escolha um modelo de "
+            "NVIDIA, Gemini, OpenRouter, Groq, Ollama ou de um servidor cadastrado (Alt+M)."
+        )
+
+    @staticmethod
+    def _mensagens_openai(messages: list, image_bytes: Optional[bytes], sys_prompt: str) -> list:
+        formatted = [{"role": "system", "content": sys_prompt}]
+        b64_image = base64.b64encode(image_bytes).decode("utf-8") if image_bytes else None
+        for i, msg in enumerate(messages):
+            role = msg.get("role", "user")
+            text_content = msg.get("content", "")
+            if i == 0 and role == "user" and b64_image:
+                mime = _mime_da_imagem(image_bytes) or _MIME_FALLBACK
+                formatted.append({
                     "role": "user",
                     "content": [
-                        {"type": "text", "text": prompt},
-                        {
-                            "type": "image_url",
-                            "image_url": {"url": f"data:{_mime_da_imagem(image_bytes) or _MIME_FALLBACK};base64,{b64_image}"}
-                        }
-                    ]
-                }
-            ]
-        }
+                        {"type": "text", "text": text_content},
+                        {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64_image}"}},
+                    ],
+                })
+            else:
+                formatted.append({"role": role, "content": text_content})
+        return formatted
 
+    # --------------------------------------------------------- streams
+
+    def _stream_openai(
+        self, prov: str, base_url: str, api_key: str, model: str, messages: list
+    ) -> Generator[str, None, None]:
+        headers = {"Content-Type": "application/json"}
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
+        payload = {
+            "model": model,
+            "stream": True,
+            "max_tokens": DEFAULT_VISION_MAX_TOKENS,
+            "temperature": 0.2,
+            "messages": messages,
+        }
         try:
             client = _get_vision_client()
-            with client.stream("POST", url, headers=headers, json=payload) as response:
+            with client.stream("POST", f"{base_url}/chat/completions", headers=headers, json=payload) as response:
                 if response.status_code != 200:
-                    yield f"⚠️ Erro na API ({response.status_code})"
-                    return
+                    response.read()
+                    raise VisionEngineError(_mensagem_http(response.status_code, response.text))
                 yield from self._parse_openai_sse_stream(response)
-        except Exception as e:
-            yield f"⚠️ Erro de conexão com o modelo: {str(e)}"
+        except httpx.HTTPError as e:
+            raise VisionEngineError(f"Erro de conexão com {prov.upper()}: {e}") from e
 
     def _stream_gemini(
-        self,
-        image_bytes: bytes,
-        prompt: str,
-        system_prompt: str
+        self, messages: list, image_bytes: Optional[bytes], sys_prompt: str
     ) -> Generator[str, None, None]:
         try:
             from google import genai
             from google.genai import types
-            from PIL import Image
-            import io
 
             client = genai.Client(api_key=config.GEMINI_API_KEY)
-            img = Image.open(io.BytesIO(image_bytes))
-            
+            contents = []
+            for i, msg in enumerate(messages):
+                role = "user" if msg.get("role") == "user" else "model"
+                parts = [types.Part.from_text(text=msg.get("content", ""))]
+                if i == 0 and role == "user" and image_bytes:
+                    mime = _mime_da_imagem(image_bytes) or _MIME_FALLBACK
+                    parts.insert(0, types.Part.from_bytes(data=image_bytes, mime_type=mime))
+                contents.append(types.Content(role=role, parts=parts))
+
             response = client.models.generate_content_stream(
                 model=self.model or "gemini-2.0-flash",
-                contents=[img, prompt],
-                config=types.GenerateContentConfig(
-                    system_instruction=system_prompt,
-                    temperature=0.2
-                )
+                contents=contents,
+                config=types.GenerateContentConfig(system_instruction=sys_prompt, temperature=0.2),
             )
             for chunk in response:
                 if chunk.text:
                     yield chunk.text
         except Exception as e:
-            yield f"⚠️ Erro no Gemini API: {str(e)}"
+            raise VisionEngineError(f"Erro no Gemini: {e}") from e
 
     def _stream_ollama(
-        self,
-        b64_image: str,
-        prompt: str,
-        system_prompt: str
+        self, messages: list, image_bytes: Optional[bytes], sys_prompt: str
     ) -> Generator[str, None, None]:
-        url = f"{config.OLLAMA_HOST}/api/chat"
+        b64_image = base64.b64encode(image_bytes).decode("utf-8") if image_bytes else None
+        ollama_messages = [{"role": "system", "content": sys_prompt}]
+        for i, msg in enumerate(messages):
+            role = msg.get("role", "user")
+            item = {"role": role, "content": msg.get("content", "")}
+            if i == 0 and role == "user" and b64_image:
+                item["images"] = [b64_image]
+            ollama_messages.append(item)
+
         payload = {
             "model": self.model or config.OLLAMA_VISION_MODEL,
             "stream": True,
-            "messages": [
-                {"role": "system", "content": system_prompt},
-                {
-                    "role": "user",
-                    "content": prompt,
-                    "images": [b64_image]
-                }
-            ]
+            "messages": ollama_messages,
         }
         try:
             client = _get_vision_client()
-            with client.stream("POST", url, json=payload) as response:
-                    if response.status_code != 200:
-                        yield f"⚠️ Erro no Ollama ({response.status_code}): Verifique se o Ollama está rodando e o modelo baixado."
-                        return
-                    for line in response.iter_lines():
-                        if line:
-                            try:
-                                data = json.loads(line)
-                                msg = data.get("message", {})
-                                content = msg.get("content", "")
-                                if content:
-                                    yield content
-                            except Exception as _silent_e:
-                                logger.debug("Exceção silenciosa tratada: %s", _silent_e, exc_info=True)
-        except Exception as e:
-            yield f"⚠️ Erro ao conectar ao Ollama: {str(e)}"
+            with client.stream("POST", f"{config.OLLAMA_HOST}/api/chat", json=payload) as response:
+                if response.status_code != 200:
+                    response.read()
+                    raise VisionEngineError(
+                        _mensagem_http(response.status_code, response.text)
+                        + " — verifique se o Ollama está rodando e o modelo baixado."
+                    )
+                for line in response.iter_lines():
+                    if not line:
+                        continue
+                    try:
+                        data = json.loads(line)
+                    except ValueError as _silent_e:
+                        logger.debug("Linha inválida do Ollama: %s", _silent_e, exc_info=True)
+                        continue
+                    if data.get("error"):
+                        raise VisionEngineError(f"Erro no Ollama: {data['error']}")
+                    content = (data.get("message") or {}).get("content", "")
+                    if content:
+                        yield content
+        except httpx.HTTPError as e:
+            raise VisionEngineError(f"Erro ao conectar ao Ollama: {e}") from e
+
 
 if __name__ == "__main__":
     from .capture import capture_screen
@@ -614,7 +369,7 @@ if __name__ == "__main__":
     engine = VisionAIEngine()
     print(f"Provedor ativo: {engine.provider} | Modelo: {engine.model}")
     img_data = capture_screen("fullscreen")
-    
+
     print("\nResposta em tempo real:")
     for chunk in engine.analyze_stream(img_data, config.QUICK_ACTIONS["resumo"]):
         print(chunk, end="", flush=True)

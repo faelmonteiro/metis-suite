@@ -578,7 +578,7 @@ class ModernRemoveModelDialog(QDialog):
 
     def delete_current_server(self):
         nativos = {k.lower() for k in load_config().get("builtin_models", {})}
-        nativos_presentes = len(nativos & {"ollama", "gemini", "groq", "nvidia", "g4f"})
+        nativos_presentes = len(nativos & {"ollama", "gemini", "groq", "nvidia"})
         remaining_count = nativos_presentes + len(obter_servidores_customizados())
         if remaining_count <= 1:
             QMessageBox.warning(

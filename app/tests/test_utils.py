@@ -70,26 +70,6 @@ class TestUtils(unittest.TestCase):
         self.assertEqual(len(blocos_shell), 0)
         self.assertEqual(len(blocos_codigo), 0)
 
-    def test_g4f_models_management(self):
-        from agente.providers_manager import (
-            obter_modelos_provedor,
-            adicionar_modelo_provedor,
-            remover_modelo_provedor,
-        )
-        modelos = obter_modelos_provedor("G4F")
-        self.assertIn("gpt-4", modelos)
-        self.assertNotIn("gpt-4o-mini", modelos)
-
-        # Adicionar modelo customizado
-        adicionar_modelo_provedor("G4F", "test-g4f-custom-model")
-        modelos_apos_add = obter_modelos_provedor("G4F")
-        self.assertIn("test-g4f-custom-model", modelos_apos_add)
-
-        # Remover modelo
-        self.assertTrue(remover_modelo_provedor("G4F", "test-g4f-custom-model"))
-        modelos_apos_rem = obter_modelos_provedor("G4F")
-        self.assertNotIn("test-g4f-custom-model", modelos_apos_rem)
-
     def test_custom_servers_openrouter(self):
         from agente.providers_manager import (
             obter_servidores_customizados,
@@ -160,7 +140,6 @@ class TestUtils(unittest.TestCase):
         from agente.services.groq_service import GroqService
         from agente.services.ollama_service import OllamaService
         from agente.services.nvidia_service import NvidiaService
-        from agente.services.g4f_service import G4FService
 
         gem = GeminiService(model="gemini-1.5-pro")
         self.assertEqual(gem.model, "gemini-1.5-pro")
@@ -177,10 +156,6 @@ class TestUtils(unittest.TestCase):
         nvd = NvidiaService(model="meta/llama-3.3-70b-instruct")
         self.assertEqual(nvd.model, "meta/llama-3.3-70b-instruct")
         self.assertIn("meta/llama-3.3-70b-instruct", nvd.nome_provedor)
-
-        g4 = G4FService(model="claude-3.5-sonnet")
-        self.assertEqual(g4.model, "claude-3.5-sonnet")
-        self.assertIn("claude-3.5-sonnet", g4.nome_provedor)
 
     def test_theme_manager(self):
         from agente.ui.theme_manager import (

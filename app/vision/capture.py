@@ -110,25 +110,3 @@ def capture_screen(mode: str = "fullscreen") -> bytes:
             img = img.convert("RGB")
         img.save(buf, format="JPEG", quality=config.IMAGE_JPEG_QUALITY, optimize=True)
         return buf.getvalue()
-
-def optimize_image_bytes(image_bytes: bytes) -> bytes:
-    """Redimensiona para no máximo IMAGE_MAX_DIMENSION mantendo a proporção."""
-    img = Image.open(io.BytesIO(image_bytes))
-    w, h = img.size
-    max_dim = config.IMAGE_MAX_DIMENSION
-    
-    if max(w, h) > max_dim:
-        scale = max_dim / float(max(w, h))
-        new_w, new_h = int(w * scale), int(h * scale)
-        img = img.resize((new_w, new_h), Image.Resampling.LANCZOS)
-        
-    buf = io.BytesIO()
-    if img.mode != "RGB":
-        img = img.convert("RGB")
-    img.save(buf, format="JPEG", quality=config.IMAGE_JPEG_QUALITY, optimize=True)
-    return buf.getvalue()
-
-if __name__ == "__main__":
-    print("Testando captura de tela...")
-    data = capture_screen("fullscreen")
-    print(f"Sucesso! Imagem capturada em memória: {len(data) / 1024:.1f} KB")

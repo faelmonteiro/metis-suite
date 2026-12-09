@@ -44,6 +44,8 @@ def main():
         socket.disconnectFromServer()
         sys.exit(0)
 
+    config.ligar_log_em_arquivo()   # só a instância que fica aberta grava o log
+
     # Limpa eventual socket órfão de execução anterior
     QLocalServer.removeServer(socket_name)
     server = QLocalServer()

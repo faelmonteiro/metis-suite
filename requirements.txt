@@ -19,7 +19,3 @@ numpy>=1.24
 
 # Modo voz (Gemini Live / servidores OpenAI em tempo real)
 websockets>=13
-
-# Provedores Opcionais (IA Web Gratuita)
-g4f>=0.3.0
-curl_cffi>=0.7.0

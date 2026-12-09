@@ -173,32 +173,32 @@ def gerar_pdf(caminho_destino: str, texto: str) -> str:
 ACOES = [
     {
         "nome": "listar_diretorio",
-        "descricao": "Lista as pastas e arquivos de uma pasta (aceita apelidos: 'downloads', 'documentos').",
+        "descricao": "Lista pastas e arquivos de uma pasta ('downloads', 'documentos' ou caminho).",
         "parametros": {
             "type": "object",
-            "properties": {"caminho": {"type": "string", "description": "Pasta; ex.: ~/projetos"}},
+            "properties": {"caminho": {"type": "string"}},
             "required": ["caminho"],
         },
         "executar": listar_diretorio,
     },
     {
         "nome": "ler_arquivo",
-        "descricao": "Lê o conteúdo de um arquivo de texto ou código (configurações em ~/.config inclusive).",
+        "descricao": "Lê um arquivo de texto ou código (inclusive em ~/.config).",
         "parametros": {
             "type": "object",
-            "properties": {"caminho": {"type": "string", "description": "Caminho do arquivo."}},
+            "properties": {"caminho": {"type": "string"}},
             "required": ["caminho"],
         },
         "executar": ler_arquivo,
     },
     {
         "nome": "escrever_arquivo",
-        "descricao": "Cria um arquivo de texto ou substitui o conteúdo inteiro dele. Para mudar só um trecho, use editar_arquivo.",
+        "descricao": "Cria um arquivo de texto ou substitui todo o conteúdo (só um trecho: editar_arquivo).",
         "parametros": {
             "type": "object",
             "properties": {
-                "caminho": {"type": "string", "description": "Caminho do arquivo."},
-                "conteudo": {"type": "string", "description": "O texto completo."},
+                "caminho": {"type": "string"},
+                "conteudo": {"type": "string"},
             },
             "required": ["caminho", "conteudo"],
         },
@@ -206,13 +206,13 @@ ACOES = [
     },
     {
         "nome": "editar_arquivo",
-        "descricao": "Troca um trecho exato de um arquivo por outro (o resto fica igual). Leia o arquivo antes para copiar o trecho certo.",
+        "descricao": "Troca um trecho exato de um arquivo (leia antes para copiar o trecho).",
         "parametros": {
             "type": "object",
             "properties": {
-                "caminho": {"type": "string", "description": "Caminho do arquivo."},
-                "trecho_antigo": {"type": "string", "description": "Texto exato que existe hoje."},
-                "trecho_novo": {"type": "string", "description": "Texto que entra no lugar."},
+                "caminho": {"type": "string"},
+                "trecho_antigo": {"type": "string", "description": "Texto exato de hoje."},
+                "trecho_novo": {"type": "string"},
             },
             "required": ["caminho", "trecho_antigo", "trecho_novo"],
         },
@@ -220,12 +220,12 @@ ACOES = [
     },
     {
         "nome": "gerar_pdf",
-        "descricao": "Gera um PDF com um texto (relatório, resumo, lista).",
+        "descricao": "Gera um PDF com um texto.",
         "parametros": {
             "type": "object",
             "properties": {
-                "caminho_destino": {"type": "string", "description": "Onde salvar; ex.: ~/Documentos/relatorio.pdf"},
-                "texto": {"type": "string", "description": "O texto do PDF."},
+                "caminho_destino": {"type": "string", "description": "Ex.: ~/Documentos/relatorio.pdf"},
+                "texto": {"type": "string"},
             },
             "required": ["caminho_destino", "texto"],
         },

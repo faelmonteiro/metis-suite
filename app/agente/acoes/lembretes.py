@@ -139,17 +139,13 @@ def gerenciar_lembretes(acao: str, texto: str = "") -> str:
 ACOES = [
     {
         "nome": "criar_lembrete",
-        "descricao": (
-            "Marca um lembrete (aviso na tela com som, mesmo com o Metis fechado). "
-            "em_minutos para 'daqui a X' (horas × 60) ou data_hora 'AAAA-MM-DD HH:MM' a "
-            "partir da data atual."
-        ),
+        "descricao": "Lembrete com aviso e som, mesmo com o Metis fechado: em_minutos ('daqui a X'; horas × 60) ou data_hora 'AAAA-MM-DD HH:MM'.",
         "parametros": {
             "type": "object",
             "properties": {
-                "texto": {"type": "string", "description": "do que lembrar, curto"},
+                "texto": {"type": "string", "description": "Curto."},
                 "em_minutos": {"type": "integer"},
-                "data_hora": {"type": "string", "description": "AAAA-MM-DD HH:MM"},
+                "data_hora": {"type": "string"},
             },
             "required": ["texto"],
         },
@@ -157,12 +153,12 @@ ACOES = [
     },
     {
         "nome": "gerenciar_lembretes",
-        "descricao": "Lista os lembretes marcados ou cancela um (pelo assunto) ou todos.",
+        "descricao": "Lista os lembretes ou cancela um (pelo assunto) ou todos.",
         "parametros": {
             "type": "object",
             "properties": {
                 "acao": {"type": "string", "enum": ["listar", "cancelar"]},
-                "texto": {"type": "string", "description": "assunto do lembrete a cancelar, ou 'todos'"},
+                "texto": {"type": "string", "description": "Assunto a cancelar, ou 'todos'."},
             },
             "required": ["acao"],
         },

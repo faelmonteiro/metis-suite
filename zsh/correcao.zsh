@@ -1,6 +1,6 @@
 #!/usr/bin/env zsh
 # correcao.zsh - Auto-correção e interpretação inteligente de comandos/linguagem natural
-# Conectado à IA ativa selecionada no Ctrl+G (Ollama, Gemini, Groq, NVIDIA ou G4F)
+# Conectado à IA ativa selecionada no Ctrl+G (Ollama, Gemini, Groq ou NVIDIA)
 # Para funcionar, este arquivo deve ser carregado com source no shell atual.
 
 source "${ZSH_AI_DIR:-$HOME/.local/share/metis/zsh}/ia_client.zsh" 2>/dev/null || true

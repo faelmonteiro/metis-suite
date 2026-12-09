@@ -51,16 +51,11 @@ def ver_memoria(assunto: str = "") -> str:
 ACOES = [
     {
         "nome": "lembrar_fato",
-        "descricao": (
-            "Guarda na memória de longo prazo um fato duradouro sobre o usuário (nome, "
-            "gostos, rotina, trabalho, pessoas, preferências). Use quando ele pedir "
-            "('lembra que...') ou contar algo assim. Em 3ª pessoa, curto ('Ele se chama "
-            "Rafa'). Nunca guarde senhas, documentos, cartões ou coisas passageiras."
-        ),
+        "descricao": "Guarda na memória um fato duradouro sobre o usuário quando ele pedir ('lembra que...') ou contar (nome, gostos, rotina, trabalho, pessoas). Curto, em 3ª pessoa. Nunca senhas, documentos ou coisas passageiras.",
         "parametros": {
             "type": "object",
             "properties": {
-                "fato": {"type": "string", "description": "O fato, uma frase curta."},
+                "fato": {"type": "string"},
                 "categoria": {"type": "string",
                               "description": "pessoal, gostos, trabalho, rotina, pessoas ou geral."},
             },
@@ -70,28 +65,22 @@ ACOES = [
     },
     {
         "nome": "esquecer_fato",
-        "descricao": (
-            "Apaga da memória de longo prazo o que o usuário pedir para esquecer (procura "
-            "pelo trecho). tudo=true apaga a memória inteira, só se ele pedir isso claramente."
-        ),
+        "descricao": "Apaga da memória o que ele pedir para esquecer (pelo trecho). tudo=true só se ele pedir claramente.",
         "parametros": {
             "type": "object",
             "properties": {
-                "trecho": {"type": "string", "description": "Palavras do fato a esquecer."},
-                "tudo": {"type": "boolean", "description": "Apagar toda a memória."},
+                "trecho": {"type": "string"},
+                "tudo": {"type": "boolean"},
             },
         },
         "executar": esquecer_fato,
     },
     {
         "nome": "ver_memoria",
-        "descricao": (
-            "Lista o que está na memória de longo prazo ('o que você sabe sobre mim?'), "
-            "inteira ou só sobre um assunto."
-        ),
+        "descricao": "Diz o que está na memória ('o que você sabe de mim?'), toda ou sobre um assunto.",
         "parametros": {
             "type": "object",
-            "properties": {"assunto": {"type": "string", "description": "Filtrar por assunto (opcional)."}},
+            "properties": {"assunto": {"type": "string"}},
         },
         "executar": ver_memoria,
     },

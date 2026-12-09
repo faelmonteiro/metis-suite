@@ -155,16 +155,16 @@ def test_readd_nao_ressuscita_modelos_do_servidor_removido():
 
 
 def test_add_com_id_de_provedor_builtin_e_rejeitado():
-    """'g4f' como nome customizado mudaria o significado da entrada silenciosamente."""
+    """'ollama' como nome customizado mudaria o significado da entrada silenciosamente."""
     # A rejeicao so faz sentido enquanto o builtin existir: garante que ele
     # consta no config, independente do estado da maquina que roda.
     cfg = load_config(force_reload=True)
     builtin = cfg.setdefault("builtin_models", {})
-    builtin.setdefault("G4F", ["gpt-4o-mini"])
+    builtin.setdefault("Ollama", ["llama3.2:3b"])
     save_config(cfg)
 
     with pytest.raises(ValueError, match="provedor embutido"):
-        add_custom_server(nome="G4F", base_url="https://exemplo.invalid/v1")
+        add_custom_server(nome="Ollama", base_url="https://exemplo.invalid/v1")
 
 
 def test_add_com_id_de_provedor_builtin_excluido_e_permitido():
@@ -194,23 +194,23 @@ def test_add_com_id_de_provedor_builtin_excluido_e_permitido():
 
 def test_cadastro_rejeitado_nao_deixa_segredo_no_env():
     """O .env era gravado antes da validação: recusa deixava credencial órfã."""
-    # A rejeicao de 'G4F' so acontece enquanto o builtin constar do config
+    # A rejeicao de 'Ollama' so acontece enquanto o builtin constar do config
     # (a guarda e contra `builtin_models` persistido, nao contra nomes fixos),
     # e o config isolado da suíte nasce com `builtin_models` vazio.
     cfg = load_config(force_reload=True)
-    cfg.setdefault("builtin_models", {})["G4F"] = ["gpt-4o-mini"]
+    cfg.setdefault("builtin_models", {})["Ollama"] = ["llama3.2:3b"]
     save_config(cfg)
 
     with pytest.raises(ValueError):
         add_custom_server(
-            nome="G4F",
+            nome="Ollama",
             base_url="https://exemplo.invalid/v1",
             api_key="segredo-que-nao-deveria-existir",
         )
 
     texto_env = ENV_FILE.read_text(encoding="utf-8") if ENV_FILE.exists() else ""
     assert "segredo-que-nao-deveria-existir" not in texto_env
-    assert get_env_var("G4F_API_KEY") == ""
+    assert get_env_var("OLLAMA_API_KEY") == ""
 
 
 def test_exclusao_permanente_nao_deixa_marca_em_removed_servers():

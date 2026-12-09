@@ -205,17 +205,13 @@ def controlar_janela(acao: str, app: str = "", workspace: int = 0) -> str:
 ACOES = [
     {
         "nome": "controlar_janela",
-        "descricao": (
-            "Mexe nas janelas abertas, achando o app pelo nome ('firefox', 'vs code'); "
-            "sem app, usa a janela atual. fechar pede confirmação; listar diz quais estão"
-            " abertas."
-        ),
+        "descricao": "Mexe nas janelas pelo nome do app ('firefox'); sem app, a atual. fechar pede confirmação.",
         "parametros": {
             "type": "object",
             "properties": {
                 "acao": {"type": "string", "enum": list(ACOES_JANELA)},
-                "app": {"type": "string", "description": "nome do app; vazio = janela atual"},
-                "workspace": {"type": "integer", "description": "só para mover_para_workspace"},
+                "app": {"type": "string", "description": "Vazio = atual."},
+                "workspace": {"type": "integer", "description": "Só para mover_para_workspace."},
             },
             "required": ["acao"],
         },

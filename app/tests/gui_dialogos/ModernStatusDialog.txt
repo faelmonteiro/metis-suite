@@ -24,7 +24,7 @@ QLabel||QFrame:|PyQt6.QtCore.QRect(490, 57, 128, 17)|True|True|http://127.0.0.1:
 QLabel||QFrame:|PyQt6.QtCore.QRect(15, 80, 75, 17)|True|True|Modelo Ativo|color: #94a3b8; background: transparent;||||
 QLabel||QFrame:|PyQt6.QtCore.QRect(549, 80, 69, 17)|True|True|llama3.2:3b|color: #67e8f9; background: transparent;||||
 QLabel||QFrame:|PyQt6.QtCore.QRect(15, 103, 108, 17)|True|True|Contexto / Threads|color: #94a3b8; background: transparent;||||
-QLabel||QFrame:|PyQt6.QtCore.QRect(472, 103, 146, 17)|True|True|4096 tokens / 10 threads|color: #94a3b8; background: transparent;||||
+QLabel||QFrame:|PyQt6.QtCore.QRect(479, 103, 139, 17)|True|True|4096 tokens / 4 threads|color: #94a3b8; background: transparent;||||
 QFrame||QWidget:|PyQt6.QtCore.QRect(0, 141, 633, 108)|True|True|||||HelpCard|
 QVBoxLayout||QFrame:|PyQt6.QtCore.QRect(1, 1, 631, 106)||True||||||
 QHBoxLayout||QVBoxLayout:|PyQt6.QtCore.QRect(15, 34, 603, 17)||True||||||

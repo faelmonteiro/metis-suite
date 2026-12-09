@@ -16,7 +16,7 @@ inteligencia_prompt() {
     [[ -f "$conf_file" ]] || conf_file="${ZSH_AI_DIR:-$HOME/.local/share/metis/zsh}/.fix_ia_selected"
     local cr=$'\033[0m' cc=$'\033[1;36m' cy=$'\033[1;33m' cg=$'\033[1;32m'
     local current_ia_label=""
-    local prev_cat_local="" prev_cat_web="" prev_cat_api="" menu_categoria_ia="" rc_cat=0
+    local prev_cat_local="" prev_cat_api="" menu_categoria_ia="" rc_cat=0
     local menu_api="" rc_api=0
 
     zle -I 2>/dev/null || true
@@ -38,13 +38,6 @@ ${cc}🤖 IA Local (Ollama)${cr}
 ${cg}⭐ Modelo Ativo:${cr} ${OLLAMA_MODEL:-llama3.2:3b}
 • 100% offline no hardware local
 • Enter para escolher/trocar modelo
-"
-      prev_cat_web="
-${cc}🌍 IA Web (G4F)${cr}
-────────────────────────────────────────
-${cg}⭐ Modelo Ativo:${cr} ${G4F_MODEL:-gpt-4o}
-• Modelos gratuitos via Web
-• Enter para escolher ou adicionar modelo
 "
       local py_b="$(_ai_fix_get_python)"
       local -a api_menu_lines=()
@@ -89,19 +82,17 @@ ${cy}Modelos Ativos:${cr}
 ${api_lines}• Enter para gerenciar provedores
 "
       typeset -gx AI_FIX_PREV_CAT_LOCAL="$prev_cat_local"
-      typeset -gx AI_FIX_PREV_CAT_WEB="$prev_cat_web"
       typeset -gx AI_FIX_PREV_CAT_API="$prev_cat_api"
 
       # Menu principal direto com todas as opções
       menu_categoria_ia="$(
-        printf '🤖 1. IA Local (Ollama: %s)\n🌍 2. IA Web (G4F: %s)\n☁️ 3. APIs Externas (%s)\n🔄 4. Sincronizar com Metis\n↩️  0. Sair\n' \
+        printf '🤖 1. IA Local (Ollama: %s)\n☁️ 2. APIs Externas (%s)\n🔄 3. Sincronizar com Metis\n↩️  0. Sair\n' \
           "${OLLAMA_MODEL:-llama3.2:3b}" \
-          "${G4F_MODEL:-gpt-4o}" \
           "${api_names_summary:-nenhuma}" |
         fzf --height=25% --reverse --border --ansi \
             --header="🏛️  Metis | Provedor Ativo: ${current_ia_label}  (ESC = Sair)" \
             --prompt="❯ " \
-            --preview='case "{}" in *Local*|*Ollama*) printf "%s\n" "$AI_FIX_PREV_CAT_LOCAL" ;; *Web*|*G4F*) printf "%s\n" "$AI_FIX_PREV_CAT_WEB" ;; *API*|*Externa*) printf "%s\n" "$AI_FIX_PREV_CAT_API" ;; *Sincronizar*) printf "Sincroniza modelos e configurações do Metis para o terminal.\n" ;; *) printf "Sair do menu.\n" ;; esac' \
+            --preview='case "{}" in *Local*|*Ollama*) printf "%s\n" "$AI_FIX_PREV_CAT_LOCAL" ;; *API*|*Externa*) printf "%s\n" "$AI_FIX_PREV_CAT_API" ;; *Sincronizar*) printf "Sincroniza modelos e configurações do Metis para o terminal.\n" ;; *) printf "Sair do menu.\n" ;; esac' \
             --preview-window="right:50%:wrap" \
             --bind 'esc:abort' \
             --color='header:italic:blue,prompt:green,pointer:red,marker:yellow'
@@ -116,10 +107,7 @@ ${api_lines}• Enter para gerenciar provedores
         "🤖 1."*)
           _ai_fix_lista_selecao_e_digitacao_ollama
           ;;
-        "🌍 2."*)
-          _ai_fix_lista_selecao_e_digitacao "G4F"
-          ;;
-        "☁️ 3."*)
+        "☁️ 2."*)
           local fzf_api_entries=""
 
           for line_item in "${api_menu_lines[@]}"; do
@@ -174,7 +162,7 @@ ${api_lines}• Enter para gerenciar provedores
 
           _ai_fix_lista_selecao_e_digitacao "$chosen_prov_id"
           ;;
-        "🔄 4."*)
+        "🔄 3."*)
           clear
           local py_b="$(_ai_fix_get_python)"
           if [[ -n "$py_b" ]]; then
@@ -190,7 +178,7 @@ ${api_lines}• Enter para gerenciar provedores
       esac
     done
   } always {
-    unset AI_FIX_PREV_CAT_LOCAL AI_FIX_PREV_CAT_WEB AI_FIX_PREV_CAT_API 2>/dev/null || true
+    unset AI_FIX_PREV_CAT_LOCAL AI_FIX_PREV_CAT_API 2>/dev/null || true
     trap - INT 2>/dev/null || true
     zle reset-prompt 2>/dev/null || true
   }

@@ -165,29 +165,22 @@ def abrir_endereco(endereco: str = "", pesquisa: str = "") -> str:
 ACOES = [
     {
         "nome": "abrir_app",
-        "descricao": (
-            "Abre um aplicativo instalado pelo nome, em qualquer idioma "
-            "(ex.: 'calculadora', 'firefox', 'spotify', 'configurações'). "
-            "Use para abrir programas; para sites use abrir_endereco."
-        ),
+        "descricao": "Abre um aplicativo instalado pelo nome, em qualquer idioma ('calculadora', 'spotify'). Sites: abrir_endereco.",
         "parametros": {
             "type": "object",
-            "properties": {"nome": {"type": "string", "description": "nome do app"}},
+            "properties": {"nome": {"type": "string"}},
             "required": ["nome"],
         },
         "executar": abrir_app,
     },
     {
         "nome": "abrir_endereco",
-        "descricao": (
-            "Abre um site (ex.: 'youtube.com'), um arquivo ou uma pasta no programa "
-            "padrão, ou faz uma pesquisa na web no navegador (parâmetro pesquisa)."
-        ),
+        "descricao": "Abre site, arquivo ou pasta no programa padrão, ou pesquisa na web (pesquisa).",
         "parametros": {
             "type": "object",
             "properties": {
-                "endereco": {"type": "string", "description": "site, caminho de arquivo ou pasta"},
-                "pesquisa": {"type": "string", "description": "o que pesquisar na web"},
+                "endereco": {"type": "string"},
+                "pesquisa": {"type": "string"},
             },
         },
         "executar": abrir_endereco,

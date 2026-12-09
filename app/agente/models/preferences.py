@@ -219,7 +219,6 @@ def remove_env_var(key: str) -> None:
 
 PROVIDER_LABELS = {
     "ollama": "Local: Ollama",
-    "g4f": "Web: G4F",
     "gemini": "API: Gemini",
     "groq": "API: Groq",
     "nvidia": "API: NVIDIA",
@@ -228,7 +227,6 @@ PROVIDER_LABELS = {
 
 PROVIDER_NUMS = {
     "ollama": "1",
-    "g4f": "2",
     "gemini": "3",
     "groq": "4",
     "nvidia": "5",
@@ -237,7 +235,6 @@ PROVIDER_NUMS = {
 
 PROVIDER_ENV_VARS = {
     "ollama": "OLLAMA_MODEL",
-    "g4f": "G4F_MODEL",
     "gemini": "GEMINI_MODEL",
     "groq": "GROQ_MODEL",
     "nvidia": "NVIDIA_MODEL",
@@ -247,7 +244,6 @@ PROVIDER_ENV_VARS = {
 
 PROVIDER_DEFAULTS = {
     "ollama": "ollama",
-    "g4f": "g4f",
     "gemini": "gemini",
     "groq": "groq",
     "nvidia": "nvidia",
@@ -256,12 +252,40 @@ PROVIDER_DEFAULTS = {
 
 
 def _get_provider_dirs() -> list:
-    """Retorna todos os diretórios onde salvar estado do provedor."""
+    """Retorna todos os diretórios onde salvar estado do provedor.
+
+    Com METIS_CONFIG_DIR apontando para outro lugar (a suíte de testes faz
+    isso), grava só lá. Antes os testes escreviam no ~/.config/metis real:
+    cada rodada da suíte deixava o .last_provider do usuário em "2" (G4F), e
+    o terminal e o Metis Screen abriam no G4F sem ele ter escolhido.
+    """
+    isolado = os.getenv("METIS_CONFIG_DIR", "").strip()
+    padrao = Path.home() / ".config" / "metis"
+    if isolado and Path(isolado).expanduser().resolve() != padrao.resolve():
+        return [Path(isolado).expanduser()]
     return [
         Path.home() / ".config" / "metis",
         Path.home() / ".ZSH" / "ai",
         Path.home() / ".local" / "share" / "metis" / "zsh",
     ]
+
+
+def save_provider_marker_files(provider: str) -> None:
+    """Grava .fix_ia_selected e .last_provider, lidos pelo terminal e pelo
+    Metis Screen. Sem isso, trocar de provedor na janela do Metis deixava os
+    dois no provedor antigo (o G4F, no caso que motivou isto).
+    """
+    provider_norm = provider.strip().lower()
+    clean_key = provider_norm[7:] if provider_norm.startswith("custom:") else provider_norm
+    label = PROVIDER_LABELS.get(clean_key, f"API: {clean_key}")
+    num = PROVIDER_NUMS.get(clean_key, clean_key)
+    for d in _get_provider_dirs():
+        try:
+            d.mkdir(parents=True, exist_ok=True)
+            (d / ".fix_ia_selected").write_text(f"{label}\n", encoding="utf-8")
+            (d / ".last_provider").write_text(f"{num}\n", encoding="utf-8")
+        except Exception as _silent_e:
+            logger.debug("Exceção silenciosa tratada: %s", _silent_e, exc_info=True)
 
 
 def save_provider_state(provider: str, model: str = "") -> None:
@@ -271,19 +295,11 @@ def save_provider_state(provider: str, model: str = "") -> None:
     """
     provider_norm = provider.strip().lower()
     clean_key = provider_norm[7:] if provider_norm.startswith("custom:") else provider_norm
-    label = PROVIDER_LABELS.get(clean_key, f"API: {provider}")
-    num = PROVIDER_NUMS.get(clean_key, clean_key)
     env_var = PROVIDER_ENV_VARS.get(clean_key, f"{clean_key.upper()}_MODEL")
     default_prov = PROVIDER_DEFAULTS.get(clean_key, f"custom:{clean_key}")
 
     # 1. Salva nos arquivos .fix_ia_selected e .last_provider em todos os diretórios
-    for d in _get_provider_dirs():
-        try:
-            d.mkdir(parents=True, exist_ok=True)
-            (d / ".fix_ia_selected").write_text(f"{label}\n", encoding="utf-8")
-            (d / ".last_provider").write_text(f"{num}\n", encoding="utf-8")
-        except Exception as _silent_e:
-            logger.debug("Exceção silenciosa tratada: %s", _silent_e, exc_info=True)
+    save_provider_marker_files(provider)
 
     # 2. Salva variável DEFAULT_PROVIDER e modelo no .env canônico
     env_vars = _load_env_file()

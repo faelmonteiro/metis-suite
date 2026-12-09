@@ -37,8 +37,6 @@ _ai_fix_get_active_ia_label() {
     print -r -- "NVIDIA (${NVIDIA_MODEL:-moonshotai/kimi-k3})"
   elif [[ "$raw_conf" == *"OpenRouter"* ]]; then
     print -r -- "OpenRouter (${OPENROUTER_MODEL:-inclusionai/ling-3.0-flash-fin:free})"
-  elif [[ "$raw_conf" == *"Web"* || "$raw_conf" == *"G4F"* ]]; then
-    print -r -- "Web (${G4F_MODEL:-gpt-4o})"
   else
     print -r -- "Local (${OLLAMA_MODEL:-llama3.2:3b})"
   fi

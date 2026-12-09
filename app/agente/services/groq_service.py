@@ -36,7 +36,7 @@ def _build_request(mensagens: list, stream: bool = False, model: str = None) -> 
         "stream": stream,
         "max_tokens": getattr(config, "MAX_OUTPUT_TOKENS", 4096),
         "temperature": getattr(config, "GROQ_TEMPERATURE", getattr(config, "DEFAULT_TEMPERATURE", 0.7)),
-        "tools": declaracoes_openai(mensagens),
+        "tools": declaracoes_openai(mensagens, usar_grandes=True),
         "tool_choice": "auto"
     }
 

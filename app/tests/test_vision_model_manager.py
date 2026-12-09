@@ -35,7 +35,6 @@ class TestVisionModelManager(unittest.TestCase):
         self.assertEqual(model_manager._canonical_provider_name("nvidia"), "NVIDIA")
         self.assertEqual(model_manager._canonical_provider_name("groq"), "Groq")
         self.assertEqual(model_manager._canonical_provider_name("ollama"), "Ollama")
-        self.assertEqual(model_manager._canonical_provider_name("g4f"), "G4F")
 
     def test_deduplication_of_openrouter(self):
         # Simula configuração com OpenRouter em builtin_models e múltiplos custom_servers
@@ -83,77 +82,25 @@ class TestVisionModelManager(unittest.TestCase):
             for p in patcher:
                 p.stop()
 
-    def test_g4f_e_openai_aparecem_como_um_unico_provedor(self):
-        """G4F e OpenAI servem os mesmos modelos: o seletor nao deve mostrar dois."""
+    def test_openai_e_um_grupo_proprio(self):
+        """Sem o G4F (removido), OpenAI aparece como provedor próprio."""
         mock_cfg = {
             "builtin_models": {
-                "G4F": ["gpt-4o-mini", "gpt-4o"],
                 "Ollama": ["llama3.2:3b"],
                 "OpenAI": ["gpt-4o-mini", "gpt-4o"],
             },
             "custom_servers": [],
-            "preferences": {},
+            "preferences": {"last_active_provider": "openai", "last_active_model": "gpt-4o"},
         }
         patcher_loader = mock.Mock()
         patcher_loader.__name__ = "load_models_config"
         patchers = mock_config(patcher_loader, mock_cfg)
         try:
-            provs = model_manager.get_providers()
-            self.assertEqual(sum(1 for p in provs if p.lower() in ("g4f", "openai")), 1)
-
             grouped = model_manager.get_grouped_model_list()
             keys = [g["key"] for g in grouped]
-            self.assertEqual(keys.count("g4f"), 1)
-            self.assertEqual(keys.count("openai"), 0)
-        finally:
-            for p in patchers:
-                p.stop()
-
-    def test_modelos_de_openai_sao_mesclados_no_grupo_g4f(self):
-        """Os modelos de OpenAI entram no grupo G4F sem duplicatas."""
-        mock_cfg = {
-            "builtin_models": {
-                "G4F": ["gpt-4", "gpt-4o-mini"],
-                "OpenAI": ["gpt-4o-mini", "gpt-4o"],
-            },
-            "custom_servers": [],
-            "preferences": {},
-        }
-        patcher_loader = mock.Mock()
-        patcher_loader.__name__ = "load_models_config"
-        patchers = mock_config(patcher_loader, mock_cfg)
-        try:
-            grouped = model_manager.get_grouped_model_list()
-            g4f = next(g for g in grouped if g["key"] == "g4f")
-            self.assertEqual(g4f["models"], ["gpt-4", "gpt-4o-mini", "gpt-4o"])
-
-            for name in ("g4f", "openai", "G4F", "OpenAI"):
-                models = model_manager.get_models_for_provider(name)
-                self.assertEqual(models, ["gpt-4", "gpt-4o-mini", "gpt-4o"], name)
-        finally:
-            for p in patchers:
-                p.stop()
-
-    def test_active_provider_openai_destaca_grupo_g4f(self):
-        """Se o Metis gravou openai como ativo, o grupo unico G4F deve ser destacado."""
-        mock_cfg = {
-            "builtin_models": {
-                "G4F": ["gpt-4o-mini", "gpt-4o"],
-                "OpenAI": ["gpt-4o-mini", "gpt-4o"],
-            },
-            "custom_servers": [],
-            "preferences": {
-                "last_active_provider": "openai",
-                "last_active_model": "gpt-4o",
-            },
-        }
-        patcher_loader = mock.Mock()
-        patcher_loader.__name__ = "load_models_config"
-        patchers = mock_config(patcher_loader, mock_cfg)
-        try:
-            prov, model = model_manager.get_active_model()
-            self.assertEqual(prov, "g4f")
-            self.assertEqual(model, "gpt-4o")
+            self.assertNotIn("g4f", keys)
+            self.assertEqual(keys.count("openai"), 1)
+            self.assertEqual(model_manager.get_active_model(), ("openai", "gpt-4o"))
         finally:
             for p in patchers:
                 p.stop()

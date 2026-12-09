@@ -449,36 +449,28 @@ def ler_documento(arquivo: str, pergunta: str = "", onde: str = "") -> str:
 ACOES = [
     {
         "nome": "procurar_arquivos",
-        "descricao": (
-            "Procura arquivos na pasta pessoal do usuário por parte do nome, tipo e/ou data "
-            "('cadê o PDF do contrato?', 'planilhas de ontem'). Mostra os mais recentes primeiro."
-        ),
+        "descricao": "Procura arquivos na pasta pessoal por nome, tipo e/ou data; mais recentes primeiro.",
         "parametros": {
             "type": "object",
             "properties": {
-                "nome": {"type": "string", "description": "Palavras do nome do arquivo (opcional)."},
-                "onde": {"type": "string",
-                         "description": "Pasta: downloads, documentos, área de trabalho, imagens ou um caminho."},
+                "nome": {"type": "string"},
+                "onde": {"type": "string", "description": "downloads, documentos, área de trabalho, imagens ou um caminho."},
                 "tipo": {"type": "string", "enum": list(TIPOS)},
-                "dias": {"type": "integer", "description": "Só os modificados nos últimos N dias (1 = hoje)."},
+                "dias": {"type": "integer", "description": "Últimos N dias (1 = hoje)."},
             },
         },
         "executar": procurar_arquivos,
     },
     {
         "nome": "mover_arquivo",
-        "descricao": (
-            "Move, renomeia ou copia UM arquivo ('arquivo' pode ser parte do nome; pega o"
-            " mais recente). destino = pasta (criada se não existir). Só renomear: "
-            "novo_nome sem destino. Nunca sobrescreve."
-        ),
+        "descricao": "Move, renomeia ou copia UM arquivo (parte do nome serve; pega o mais recente). destino = pasta (criada se preciso); só renomear: novo_nome sem destino. Nunca sobrescreve.",
         "parametros": {
             "type": "object",
             "properties": {
                 "arquivo": {"type": "string"},
-                "destino": {"type": "string", "description": "Pasta de destino (opcional)."},
-                "novo_nome": {"type": "string", "description": "Novo nome (opcional)."},
-                "copiar": {"type": "boolean", "description": "Copiar em vez de mover."},
+                "destino": {"type": "string"},
+                "novo_nome": {"type": "string"},
+                "copiar": {"type": "boolean"},
             },
             "required": ["arquivo"],
         },
@@ -486,7 +478,7 @@ ACOES = [
     },
     {
         "nome": "apagar_arquivo",
-        "descricao": "Manda UM arquivo para a lixeira (pede confirmação na tela; dá para desfazer).",
+        "descricao": "Manda UM arquivo para a lixeira (confirma na tela; dá para desfazer).",
         "parametros": {
             "type": "object",
             "properties": {"arquivo": {"type": "string", "description": "Caminho ou parte do nome."}},
@@ -496,14 +488,11 @@ ACOES = [
     },
     {
         "nome": "organizar_pasta",
-        "descricao": (
-            "Arruma os arquivos soltos de uma pasta em subpastas por tipo (Imagens, Documentos, "
-            "Planilhas...) ou por mês. Pede confirmação na tela e dá para desfazer."
-        ),
+        "descricao": "Arruma os arquivos soltos de uma pasta em subpastas por tipo ou por mês (confirma na tela; dá para desfazer).",
         "parametros": {
             "type": "object",
             "properties": {
-                "onde": {"type": "string", "description": "A pasta (padrão: downloads)."},
+                "onde": {"type": "string", "description": "Padrão: downloads."},
                 "por": {"type": "string", "enum": ["tipo", "mes"]},
             },
         },
@@ -511,16 +500,13 @@ ACOES = [
     },
     {
         "nome": "ler_documento",
-        "descricao": (
-            "Lê um arquivo (PDF, Word, planilha, apresentação, texto) e resume ou responde a uma "
-            "pergunta sobre ele ('resume o PDF que baixei', 'quanto deu o total da planilha?')."
-        ),
+        "descricao": "Lê PDF, Word, planilha, apresentação ou texto e resume ou responde a uma pergunta.",
         "parametros": {
             "type": "object",
             "properties": {
                 "arquivo": {"type": "string", "description": "Caminho ou parte do nome."},
-                "pergunta": {"type": "string", "description": "O que ele quer saber (vazio = resumo)."},
-                "onde": {"type": "string", "description": "Pasta onde procurar (opcional)."},
+                "pergunta": {"type": "string", "description": "Vazio = resumo."},
+                "onde": {"type": "string", "description": "Pasta (opcional)."},
             },
             "required": ["arquivo"],
         },

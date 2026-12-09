@@ -28,10 +28,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-web = [
-    "g4f>=0.3.0",
-    "curl_cffi>=0.7.0"
-]
 dev = [
     "ruff>=0.5.0"
 ]

@@ -115,10 +115,9 @@ class TestSessaoLive(unittest.TestCase):
             ferramentas=[{"type": "function", "function": {
                 "name": "consultar_sistema", "description": "estado do PC",
                 "parameters": {"type": "object", "properties": {"o_que": {"type": "string"}}}}}],
-            executar_acao=executar,
+            **{"executar_acao": executar, **extra},
             ao_estado=anotar("estado"), ao_usuario=anotar("usuario"), ao_metis=anotar("metis"),
             ao_erro=anotar("erro"), ao_frase=anotar("frase"), ao_acao=anotar("acao"),
-            **extra,
         )
         self.addCleanup(lambda: (s.parar(), s.aguardar(2)))
         s.iniciar()
@@ -149,6 +148,8 @@ class TestSessaoLive(unittest.TestCase):
         self.assertEqual(nomes, ["consultar_sistema"])
         self.assertIn("inputAudioTranscription", setup)
         self.assertIn("meu nome é Rafa", setup["systemInstruction"]["parts"][0]["text"])
+        compressao = setup["contextWindowCompression"]
+        self.assertLess(compressao["slidingWindow"]["targetTokens"], compressao["triggerTokens"])
 
     def test_microfone_vai_para_o_servidor(self):
         self._sessao()
@@ -183,6 +184,28 @@ class TestSessaoLive(unittest.TestCase):
         self.assertIn("pensando", self._estados())
         self.assertEqual(s.historico[0], {"role": "user", "content": "espaço no disco"})
 
+    def test_print_da_tela_vai_dentro_da_resposta_da_ferramenta(self):
+        from agente.acoes import base
+
+        def olhar(nome, args):
+            base.olhos()(b"\xff\xd8JPEG", "image/jpeg")
+            return "Mandei o print."
+
+        self._sessao(executar_acao=olhar)
+        self.ws.servidor(toolCall={"functionCalls": [{"id": "c1", "name": "olhar_tela", "args": {}}]})
+        self.assertTrue(_esperar(lambda: self.ws.do_tipo("toolResponse")))
+        resposta = self.ws.do_tipo("toolResponse")[0]["functionResponses"][0]
+        self.assertEqual(resposta["response"], {"result": "Mandei o print."})
+        self.assertEqual(resposta["parts"], [{"inlineData": {
+            "mimeType": "image/jpeg", "data": base64.b64encode(b"\xff\xd8JPEG").decode()}}])
+        self.assertIsNone(base.olhos())  # só vale dentro da ação
+
+    def test_resposta_sem_imagem_nao_leva_parts(self):
+        self._sessao()
+        self.ws.servidor(toolCall={"functionCalls": [{"id": "c1", "name": "consultar_sistema", "args": {}}]})
+        self.assertTrue(_esperar(lambda: self.ws.do_tipo("toolResponse")))
+        self.assertNotIn("parts", self.ws.do_tipo("toolResponse")[0]["functionResponses"][0])
+
     def test_interromper_descarta_o_resto(self):
         s = self._sessao()
         self.ws.servidor(serverContent={"modelTurn": {"parts": [_audio()]},
@@ -203,6 +226,55 @@ class TestSessaoLive(unittest.TestCase):
         time.sleep(0.1)
         self.assertEqual(len(self.ws.do_tipo("realtimeInput")), antes)
 
+    # -- vigia: o servidor some no meio do turno ---------------------------------------
+    def test_fim_do_turno_que_nao_vem_destrava_o_microfone(self):
+        with mock.patch.object(voice_live, "ESPERA_FIM_FALA_S", 0.3):
+            s = self._sessao()
+            self.ws.servidor(serverContent={"modelTurn": {"parts": [_audio()]},
+                                            "outputTranscription": {"text": "Abrindo agora."}})
+            self.assertTrue(_esperar(lambda: "falando" in self._estados()))
+            # sem turnComplete: antes ela ficava "falando" (e surda) para sempre
+            self.assertTrue(_esperar(lambda: self._estados()[-1] == "ouvindo"))
+        self.assertIn(("metis", "Abrindo agora.", False), self.eventos)
+        self.assertFalse(s._falando.is_set())
+
+    def test_calada_depois_da_acao_recebe_cutucada_e_depois_volta_a_ouvir(self):
+        with mock.patch.object(voice_live, "ESPERA_RESPOSTA_S", 0.3):
+            self._sessao()
+            self.ws.servidor(toolCall={"functionCalls": [{"id": "c1", "name": "consultar_sistema", "args": {}}]})
+            self.assertTrue(_esperar(lambda: self.ws.do_tipo("toolResponse")))
+            self.assertTrue(_esperar(lambda: any("Responda agora" in c["turns"][0]["parts"][0]["text"]
+                                                 for c in self.ws.do_tipo("clientContent"))))
+            self.assertEqual(self._estados()[-1], "pensando")
+            self.assertTrue(_esperar(lambda: self._estados()[-1] == "ouvindo"))
+        self.assertEqual(len(self.ws.do_tipo("clientContent")), 1)   # cutuca uma vez só
+
+    def test_resposta_dela_depois_da_acao_cancela_a_cutucada(self):
+        with mock.patch.object(voice_live, "ESPERA_RESPOSTA_S", 0.4):
+            self._sessao()
+            self.ws.servidor(toolCall={"functionCalls": [{"id": "c1", "name": "consultar_sistema", "args": {}}]})
+            self.assertTrue(_esperar(lambda: self.ws.do_tipo("toolResponse")))
+            self.ws.servidor(serverContent={"modelTurn": {"parts": [_audio()]}})
+            self.ws.servidor(serverContent={"turnComplete": True})
+            self.assertTrue(_esperar(lambda: self._estados()[-1] == "ouvindo"))
+            time.sleep(0.6)
+        self.assertEqual(self.ws.do_tipo("clientContent"), [])
+
+    def test_acao_travada_nao_prende_a_conversa(self):
+        libera = threading.Event()
+
+        def lenta(nome, args):
+            libera.wait(5)
+            return "pronto"
+
+        self.addCleanup(libera.set)
+        with mock.patch.object(voice_live, "LIMITE_ACAO_S", 0.2):
+            self._sessao(executar_acao=lenta)
+            self.ws.servidor(toolCall={"functionCalls": [{"id": "c1", "name": "consultar_sistema", "args": {}}]})
+            self.assertTrue(_esperar(lambda: self.ws.do_tipo("toolResponse"), 2))
+        resultado = self.ws.do_tipo("toolResponse")[0]["functionResponses"][0]["response"]["result"]
+        self.assertIn("demorou", resultado)
+
     def test_reconecta_com_handle_depois_do_goaway(self):
         segundo = WsFalso()
         self.conexoes.append(segundo)
@@ -212,6 +284,39 @@ class TestSessaoLive(unittest.TestCase):
         self.ws.close()
         self.assertTrue(_esperar(lambda: segundo.do_tipo("setup")))
         self.assertEqual(segundo.do_tipo("setup")[0]["sessionResumption"], {"handle": "h-123"})
+        self.assertNotIn(("estado", "encerrado"), self.eventos)
+
+    def _recusa_ja_conectada(self):
+        """Como em 08/12: a queda sem aviso deixa a sessão "presa" no servidor por uns segundos."""
+        from websockets.exceptions import ConnectionClosedError
+        from websockets.frames import Close
+
+        presa = WsFalso()
+        presa.recv = mock.Mock(side_effect=ConnectionClosedError(
+            Close(1008, "BidiGenerateContent session is already connected to an existing client"), None))
+        return presa
+
+    def test_queda_sem_aviso_espera_a_sessao_soltar_e_retoma(self):
+        livre = WsFalso()
+        self.conexoes += [self._recusa_ja_conectada(), self._recusa_ja_conectada(), livre]
+        with mock.patch.object(voice_live, "ESPERAS_RECONEXAO", (0.01, 0.01, 0.01)):
+            self._sessao()
+            self.ws.servidor(sessionResumptionUpdate={"resumable": True, "newHandle": "h-9"})
+            self.ws.close()                                   # caiu sem goAway
+            self.assertTrue(_esperar(lambda: livre.do_tipo("setup"), 3))
+        self.assertEqual(livre.do_tipo("setup")[0]["sessionResumption"], {"handle": "h-9"})
+        self.assertNotIn(("estado", "encerrado"), self.eventos)
+        self.assertFalse([e for e in self.eventos if e[0] == "erro"])
+
+    def test_retomada_que_nunca_solta_abre_sessao_nova(self):
+        nova = WsFalso()
+        self.conexoes += [self._recusa_ja_conectada() for _ in range(4)] + [nova]
+        with mock.patch.object(voice_live, "ESPERAS_RECONEXAO", (0.01, 0.01, 0.01)):
+            self._sessao()
+            self.ws.servidor(sessionResumptionUpdate={"resumable": True, "newHandle": "h-9"})
+            self.ws.close()
+            self.assertTrue(_esperar(lambda: nova.do_tipo("setup"), 3))
+        self.assertEqual(nova.do_tipo("setup")[0]["sessionResumption"], {})   # sem o handle velho
         self.assertNotIn(("estado", "encerrado"), self.eventos)
 
     def test_recusa_no_setup_vira_erro(self):
@@ -275,3 +380,29 @@ class TestEscolhaDaSessao(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestLogEmArquivo(unittest.TestCase):
+    def test_grava_info_do_metis_no_arquivo_e_terminal_fica_so_com_avisos(self):
+        import logging
+        import tempfile
+        from logging.handlers import RotatingFileHandler
+
+        from agente import config
+
+        metis = logging.getLogger("agente")
+        antes = (list(metis.handlers), metis.level)
+        with tempfile.TemporaryDirectory() as pasta, mock.patch.dict("os.environ", {"XDG_STATE_HOME": pasta}):
+            try:
+                arquivo = config.ligar_log_em_arquivo()
+                logging.getLogger("agente.services.voice_live").info("Gemini Live: reconectando")
+                for h in metis.handlers:
+                    h.flush()
+                self.assertIn("Gemini Live: reconectando", arquivo.read_text(encoding="utf-8"))
+                self.assertTrue(str(arquivo).startswith(pasta))
+            finally:
+                for h in list(metis.handlers):
+                    if isinstance(h, RotatingFileHandler) and h not in antes[0]:
+                        metis.removeHandler(h)
+                        h.close()
+                metis.setLevel(antes[1])

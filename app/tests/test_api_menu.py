@@ -55,7 +55,7 @@ def _ids(linhas):
 def test_api_menu_nao_inventa_provedores_fora_do_metis(tmp_path):
     config_dir = _config(
         tmp_path,
-        builtin_models={"Ollama": ["llama3.2:3b"], "G4F": ["gpt-4o"]},
+        builtin_models={"Ollama": ["llama3.2:3b"]},
         custom_servers=[GROQ_SERVER],
     )
 

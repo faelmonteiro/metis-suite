@@ -95,7 +95,8 @@ def _build_prompt_completo(so: str, usuario: str, cwd, home) -> str:
     Prompt completo e detalhado para modelos avançados.
     Padrão de design profissional: alta escaneabilidade, sem tabelas apertadas e comandos prontos para cópia.
     """
-    ferramentas = "listar_diretorio, ler_arquivo, escrever_arquivo, editar_arquivo, gerar_pdf"
+    # Modelos de nuvem recebem as ferramentas grandes (agente.acoes._grandes).
+    ferramentas = "arquivos, ler_arquivo, escrever_arquivo, abrir, agir_no_app"
     if config.ENABLE_COMMAND_TOOL:
         ferramentas += ", executar_comando"
 
@@ -132,9 +133,10 @@ def _build_prompt_completo(so: str, usuario: str, cwd, home) -> str:
 - SEMPRE que o usuário pedir para **listar o que tem numa pasta, ver arquivos, inspecionar diretórios, ler ou editar configurações, abrir programas ou gerenciar o sistema** (ex: *"veja meu hyprland.conf"*, *"muda meu wallpaper"*, *"fecha a janela atual"*, *"quanta memória estou usando"*, *"qual processo consome mais CPU"*, *"abra o kate"*):
   - Chame IMEDIATAMENTE a ferramenta correspondente (`{ferramentas}`) sem hesitar.{cmd_action_example}
   - **REGRA CRÍTICA:** NUNCA responda apenas com mensagens dizendo que vai verificar (ex: *"Vou verificar na hora..."*, *"Aguarde um momento..."*). Dispare a chamada de ferramenta (`tool_call`) IMEDIATAMENTE na sua primeira resposta!
-  - Para listar pastas: chame `listar_diretorio(caminho="...")`.
+  - Para listar pastas: chame `arquivos(acao="listar", caminho="...")`.
   - Para ler arquivos e configurações (incluindo `~/.config/hypr/`): chame `ler_arquivo(caminho="...")`.
-  - Para editar configurações: use `editar_arquivo(caminho="...", trecho_antigo="...", trecho_novo="...")`.
+  - Para editar configurações: use `escrever_arquivo(caminho="...", trecho_antigo="...", trecho_novo="...")`.
+  - Para mexer dentro de um app (clicar, digitar, teclas), mande todos os passos numa chamada só de `agir_no_app`.
   - Para o que nenhuma outra ferramenta faz: chame `executar_comando(comando="...")`.
 
 #### 3. AÇÕES PRÓPRIAS NO COMPUTADOR (PREFIRA AO TERMINAL):

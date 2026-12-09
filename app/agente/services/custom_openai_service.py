@@ -92,7 +92,9 @@ class CustomOpenAIService(BaseService):
         # Adiciona ferramentas caso habilitadas (NVIDIA NIM não suporta tool calling nesse formato)
         try:
             is_nvidia = "nvidia" in self.base_url.lower() or "nvidia" in str(self.server_info.get("id", "")).lower()
-            ferramentas = [] if is_nvidia else declaracoes_openai(mensagens)
+            # Servidor na própria máquina (LM Studio, llama.cpp...) costuma ser modelo pequeno.
+            local = any(h in self.base_url.lower() for h in ("localhost", "127.0.0.1", "0.0.0.0"))
+            ferramentas = [] if is_nvidia else declaracoes_openai(mensagens, usar_grandes=not local)
             if ferramentas:
                 payload["tools"] = ferramentas
                 payload["tool_choice"] = "auto"

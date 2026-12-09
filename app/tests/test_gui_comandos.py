@@ -43,7 +43,7 @@ HANDLERS = (
     "set_attachment", "clear_chat_view", "refresh_telemetry",
     "start_ai_query", "add_chat_bubble", "mover_para_canto_superior_direito",
     "activate_ollama", "activate_gemini", "activate_groq", "activate_nvidia",
-    "activate_g4f", "activate_custom_server",
+    "activate_custom_server",
 )
 
 
@@ -211,7 +211,6 @@ class TestComandosSlash(unittest.TestCase):
             ("gemini", "activate_gemini"),
             ("groq", "activate_groq"),
             ("nvidia", "activate_nvidia"),
-            ("g4f", "activate_g4f"),
         ):
             with self.subTest(provedor=token):
                 self._eh(f"/modelo {token}", [metodo] + self._confirmacao())

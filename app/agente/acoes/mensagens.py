@@ -186,15 +186,12 @@ def mandar_mensagem(contato: str, texto: str, app: str = "whatsapp") -> str:
 
 ACOES = [{
     "nome": "mandar_mensagem",
-    "descricao": (
-        "Envia uma mensagem a um contato pelo WhatsApp ou Telegram Web no navegador "
-        "da Metis. Confere o contato e pede confirmação na tela antes de enviar."
-    ),
+    "descricao": "Envia mensagem pelo WhatsApp ou Telegram Web; confere o contato e confirma na tela antes.",
     "parametros": {
         "type": "object",
         "properties": {
-            "contato": {"type": "string", "description": "Nome do contato (pode ser só uma parte, ex.: 'João')."},
-            "texto": {"type": "string", "description": "Texto a enviar."},
+            "contato": {"type": "string", "description": "Nome ou parte dele."},
+            "texto": {"type": "string"},
             "app": {"type": "string", "enum": ["whatsapp", "telegram"]},
         },
         "required": ["contato", "texto"],

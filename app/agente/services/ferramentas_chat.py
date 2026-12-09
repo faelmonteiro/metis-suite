@@ -48,12 +48,15 @@ def _comando_liberado() -> bool:
     return bool(config.ENABLE_COMMAND_TOOL)
 
 
-def declaracoes_openai(mensagens: list) -> list[dict]:
-    """`tools` no formato OpenAI para este pedido: as ações escolhidas."""
+def declaracoes_openai(mensagens: list, usar_grandes: bool = False) -> list[dict]:
+    """`tools` no formato OpenAI para este pedido: as ações escolhidas.
+
+    `usar_grandes`: as ferramentas grandes (`agente.acoes._grandes`), para os
+    modelos de nuvem; os locais pequenos (Ollama) ficam com as pequenas."""
     from agente import acoes
 
     try:
-        novas = acoes.escolher(_ultimo_pedido(mensagens), _usadas(mensagens))
+        novas = acoes.escolher(_ultimo_pedido(mensagens), _usadas(mensagens), usar_grandes)
     except Exception:  # noqa: BLE001
         logger.exception("Não consegui escolher as ações do chat")
         novas = []
@@ -62,11 +65,11 @@ def declaracoes_openai(mensagens: list) -> list[dict]:
     return novas
 
 
-def declaracoes_gemini(mensagens: list) -> list[dict]:
-    """As mesmas, no formato `functionDeclarations` do Gemini."""
+def declaracoes_gemini(mensagens: list, usar_grandes: bool = True) -> list[dict]:
+    """As mesmas, no formato `functionDeclarations` do Gemini (grandes por padrão)."""
     from agente.services.voice_live import _ferramentas_gemini
 
-    return _ferramentas_gemini(declaracoes_openai(mensagens))
+    return _ferramentas_gemini(declaracoes_openai(mensagens, usar_grandes))
 
 
 def confirmar_no_terminal(pergunta: str) -> bool:
@@ -87,9 +90,9 @@ def executar_acao(nome: str, args: dict) -> str:
         return ("Erro: a ferramenta executar_comando está desabilitada. "
                 "Para reativá-la, defina ENABLE_COMMAND_TOOL=1 no .env.")
     if base.tem_confirmador():
-        return acoes.executar(nome, args)
+        return acoes.executar_pedido(nome, args)
     with base.nesta_thread(confirmador=confirmar_no_terminal):
-        return acoes.executar(nome, args)
+        return acoes.executar_pedido(nome, args)
 
 
 def cerebro_do_servico(service) -> Optional[object]:

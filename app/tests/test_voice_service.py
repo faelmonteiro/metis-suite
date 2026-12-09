@@ -2,6 +2,7 @@ import base64
 import json
 import threading
 import unittest
+from unittest import mock
 
 import httpx
 import numpy as np
@@ -785,6 +786,22 @@ class TestPapeis(unittest.TestCase):
             buscar_servidor=self.SERVIDORES.get,
         )
         self.assertIsInstance(s.cliente.cerebro, ClienteVozOpenAI)
+        s.cliente.fechar()
+
+    def test_cerebro_de_nuvem_recebe_as_ferramentas_grandes(self):
+        from agente import acoes, config
+        from agente.services import voice_service as vs
+        with mock.patch.object(config, "VOICE_ACTIONS", True):
+            s = vs.criar_sessao_do_config(
+                modelo_audio="lfm3-audio:2b",
+                papeis={"cerebro": {"servidor": "groq", "modelo": "qwen/qwen3.8-27b"}},
+                buscar_servidor=self.SERVIDORES.get,
+            )
+        nomes = {f["function"]["name"] for f in s.ferramentas}
+        self.assertIn("agir_no_app", nomes)
+        self.assertNotIn("clicar_em", nomes)          # as pequenas ficam para modelos locais
+        self.assertIs(s.prompt_acoes, vs.PROMPT_ACOES_GRANDES)
+        self.assertIs(s.executar_acao, acoes.executar_pedido)  # com o vigia de repetição
         s.cliente.fechar()
 
 

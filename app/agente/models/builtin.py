@@ -51,9 +51,6 @@ BUILTIN_MODELS: Dict[str, List[str]] = {
         "mixtral-8x7b-32768",
         "gemma2-9b-it",
     ],
-    "G4F": [
-        "gpt-4",
-    ],
 }
 
 
@@ -217,7 +214,6 @@ def _canonical_provider_name(name: str) -> str:
         "openrouter.ai": "OpenRouter",
         "ollama": "Ollama",
         "groq": "Groq",
-        "g4f": "G4F",
         "openai": "OpenAI",
         "anthropic": "Anthropic",
         "mistral": "Mistral",

@@ -232,6 +232,7 @@ def load_config(force_reload: bool = False) -> Dict[str, Any]:
             if data.get("schema_version", 1) < 2:
                 data = _migrate_v1_to_v2(data)
 
+            _drop_legacy_g4f(data)
             result = _merge_with_defaults(data)
         except (json.JSONDecodeError, OSError) as exc:
             logger.warning("config_models.json ilegível (%s); usando defaults", exc)
@@ -296,6 +297,41 @@ def _migrate_v1_to_v2(data: Dict[str, Any]) -> Dict[str, Any]:
     migrated["removed_servers"] = [str(s).strip().lower() for s in removed_servers]
 
     return migrated
+
+
+_LEGACY_G4F_NAMES = frozenset({"g4f", "web", "web g4f", "web_g4f", "web-g4f", "g4f (web)"})
+
+
+def _is_legacy_g4f(name: Any) -> bool:
+    return str(name or "").strip().lower().removeprefix("custom:") in _LEGACY_G4F_NAMES
+
+
+def _drop_legacy_g4f(data: Dict[str, Any]) -> None:
+    """Tira do config o G4F, provedor removido (só no que foi lido; a próxima
+    gravação persiste). Sem isso um config antigo continuava mostrando o G4F e
+    abrindo nele, com o Metis sem saber mais falar com ele.
+    """
+    for chave in ("builtin_models", "removed_models"):
+        bloco = data.get(chave)
+        if isinstance(bloco, dict):
+            for k in [k for k in bloco if _is_legacy_g4f(k)]:
+                del bloco[k]
+
+    prefs = data.get("preferences")
+    if isinstance(prefs, dict):
+        ativos = prefs.get("active_models")
+        if isinstance(ativos, dict):
+            for k in [k for k in ativos if _is_legacy_g4f(k)]:
+                del ativos[k]
+            if _is_legacy_g4f(ativos.get("default_provider")):
+                del ativos["default_provider"]
+        if _is_legacy_g4f(prefs.get("last_active_provider")):
+            prefs["last_active_provider"] = ""
+            prefs["last_active_model"] = ""
+
+    if _is_legacy_g4f(data.get("active_provider")):
+        data["active_provider"] = ""
+        data["active_model"] = ""
 
 
 def _merge_with_defaults(data: Dict[str, Any]) -> Dict[str, Any]:

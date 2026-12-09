@@ -56,13 +56,10 @@ def tocar_video(pesquisa: str) -> str:
 
 ACOES = [{
     "nome": "tocar_video",
-    "descricao": (
-        "Procura um vídeo no YouTube e abre o primeiro resultado no mpv; se mpv ou "
-        "yt-dlp não estiver instalado, abre a busca no navegador."
-    ),
+    "descricao": "Procura um vídeo no YouTube e toca o primeiro resultado.",
     "parametros": {
         "type": "object",
-        "properties": {"pesquisa": {"type": "string", "description": "O vídeo ou assunto para procurar."}},
+        "properties": {"pesquisa": {"type": "string"}},
         "required": ["pesquisa"],
     },
     "executar": tocar_video,

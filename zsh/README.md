@@ -1,6 +1,6 @@
 # 🧠 Suíte de Inteligência Artificial para Terminal ZSH
 
-Motor central e ferramentas integradas de IA para o terminal ZSH, compatível com Ollama (Local), Google Gemini, Groq, NVIDIA NIM, OpenRouter e G4F (Web).
+Motor central e ferramentas integradas de IA para o terminal ZSH, compatível com Ollama (Local), Google Gemini, Groq, NVIDIA NIM e OpenRouter.
 
 ---
 
@@ -8,7 +8,7 @@ Motor central e ferramentas integradas de IA para o terminal ZSH, compatível co
 
 | Atalho / Comando | Arquivo | Descrição |
 | :--- | :--- | :--- |
-| **`Ctrl + G`** | [`fix.zsh`](fix.zsh) | Menu FZF para escolher o provedor e o modelo de IA usados no terminal (Ollama, G4F, APIs) e sincronizar com o Metis. Nos menus de modelo, `Enter` ativa o item destacado e `Alt+Enter` usa exatamente o nome digitado. |
+| **`Ctrl + G`** | [`fix.zsh`](fix.zsh) | Menu FZF para escolher o provedor e o modelo de IA usados no terminal (Ollama, APIs) e sincronizar com o Metis. Nos menus de modelo, `Enter` ativa o item destacado e `Alt+Enter` usa exatamente o nome digitado. |
 | **`metis [-p N] [-n L]`** | [`metis.zsh`](metis.zsh) | Copiloto autônomo para diagnóstico e resolução de erros com chamadas `<tool_call>` (ex: `metis -p 10` para 10 passos). |
 | **`Ctrl + Shift + E`** (Kitty) / **`explain`** | `metis-screen` (binário) | Assistente com captura de tela do Kitty, chat contínuo e modo `/auto` (suporta flag `-p`). |
 | **`aith <tópico>`** | [`aith.zsh`](aith.zsh) | Modo "Ensine-me": explica um comando ou conceito de forma didática. |
@@ -39,7 +39,6 @@ GROQ_MODEL="llama-3.3-70b-versatile"
 NVIDIA_MODEL="meta/llama-3.1-70b-instruct"
 OPENROUTER_MODEL="openrouter/free"
 OLLAMA_MODEL="qwen2.5-coder:7b"
-G4F_MODEL="gpt-4o"
 ```
 
 ---

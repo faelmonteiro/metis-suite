@@ -2,7 +2,7 @@
 
 > **Copiloto Autônomo de Terminal, Agente de IA e Ferramentas Inteligentes para Linux e ZSH.**
 
-O **Metis AI Suite** integra modelos de inteligência artificial de ponta (Google Gemini, Groq, NVIDIA NIM, OpenRouter, Ollama local e G4F) diretamente ao fluxo de trabalho do seu terminal (ZSH & BASH) e sistema Linux.
+O **Metis AI Suite** integra modelos de inteligência artificial de ponta (Google Gemini, Groq, NVIDIA NIM, OpenRouter e Ollama local) diretamente ao fluxo de trabalho do seu terminal (ZSH & BASH) e sistema Linux.
 
 ---
 
@@ -10,7 +10,7 @@ O **Metis AI Suite** integra modelos de inteligência artificial de ponta (Googl
 
 | Atalho / Comando | Descrição |
 | :--- | :--- |
-| **`Ctrl + G`** | **Menu Interativo FZF**: escolhe o provedor e o modelo de IA usados no terminal (Ollama, G4F, APIs) e sincroniza com o Metis. `Enter` ativa o item destacado; `Alt+Enter` usa exatamente o nome digitado. |
+| **`Ctrl + G`** | **Menu Interativo FZF**: escolhe o provedor e o modelo de IA usados no terminal (Ollama ou APIs) e sincroniza com o Metis. `Enter` ativa o item destacado; `Alt+Enter` usa exatamente o nome digitado. |
 | **`Alt + E`** ou **`Ctrl + Shift + E`** | **Explain Screen**: Analisa o erro selecionado com o mouse ou tela do terminal com copiloto inteligente para explicar erros e sugerir correções. |
 | **`Alt + H`** ou **`iah`** | **Histórico de Prompts de IA**: Busca rápida via FZF em todas as suas consultas anteriores de IA (ZSH & BASH). |
 | **`Ctrl + X Ctrl + P`** | **Autocomplete Inline**: Sugestão de comandos com IA diretamente na linha de comando do ZSH. |

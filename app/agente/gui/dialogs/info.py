@@ -47,7 +47,7 @@ _SECOES_AJUDA = (
     ("/retry ou /repetir", "Rebobina e regenera a última resposta gerada pelo oráculo."),
 ]),
     ("ORÁCULOS, MODELOS & PROVEDORES", "✨", [
-    ("02 - Oráculos & Modelos", "Painel completo de provedores: Ollama (local), Gemini, Groq, NVIDIA, G4F e Servidores Customizados (OpenRouter, DeepSeek, etc.)."),
+    ("02 - Oráculos & Modelos", "Painel completo de provedores: Ollama (local), Gemini, Groq, NVIDIA e Servidores Customizados (OpenRouter, DeepSeek, etc.)."),
     ("/modelo [nome]", "Troca rápida de provedor ativo (ex: /modelo gemini, /modelo groq, /modelo ollama) ou abre a lista."),
     ("/apis, /api ou /chaves", "Gerenciador completo de Chaves de API e variáveis de ambiente no arquivo .env."),
 ]),

@@ -160,7 +160,7 @@ class TestCerebroDoServico(unittest.TestCase):
         self.assertEqual(c.raiz, "https://x.ai/v1")
 
     def test_provedor_sem_api_compativel(self):
-        self.assertIsNone(ferramentas_chat.cerebro_do_servico(self._servico("G4FService", model="m")))
+        self.assertIsNone(ferramentas_chat.cerebro_do_servico(self._servico("ServicoSemApi", model="m")))
 
 
 class TestOllamaEnxergaAcoes(unittest.TestCase):

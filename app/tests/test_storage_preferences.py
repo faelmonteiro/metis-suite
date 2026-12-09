@@ -75,7 +75,27 @@ class TestStorageCacheLockPropagacao(unittest.TestCase):
             preferences, "save_config", side_effect=OSError("sem disco")
         ):
             with self.assertRaises(OSError):
-                preferences.save_provider_state("g4f", "gpt-4o")
+                preferences.save_provider_state("groq", "openai/gpt-oss-120b")
+
+    def test_config_antigo_perde_o_g4f(self):
+        """O G4F foi removido: um config antigo não pode mais abrir nele."""
+        storage.CONFIG_FILE.write_text(json.dumps({
+            "schema_version": 2,
+            "active_provider": "g4f",
+            "active_model": "gpt-4o",
+            "builtin_models": {"G4F": ["gpt-4o"], "Ollama": ["llama3.2:3b"]},
+            "preferences": {
+                "last_active_provider": "g4f",
+                "last_active_model": "gpt-4o",
+                "active_models": {"g4f": "gpt-4o", "groq": "x", "default_provider": "g4f"},
+            },
+        }), encoding="utf-8")
+        cfg = storage.load_config(force_reload=True)
+        self.assertEqual(cfg["builtin_models"], {"Ollama": ["llama3.2:3b"]})
+        self.assertEqual(cfg["preferences"]["active_models"], {"groq": "x"})
+        self.assertEqual(cfg["preferences"]["last_active_provider"], "")
+        self.assertEqual(cfg["preferences"]["last_active_model"], "")
+        self.assertEqual(cfg["active_provider"], "")
 
     def test_env_roundtrip_atomico(self):
         os.environ.pop("M7_TEST_ENV", None)

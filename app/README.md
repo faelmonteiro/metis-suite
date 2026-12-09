@@ -1,13 +1,13 @@
 # Metis - Agente de IA com Busca Web Nativa
 
-Projeto modular em Python de um Agente de IA (Metis) capaz de consultar a web nativamente (DuckDuckGo com privacidade por padrão ou SearXNG opcional), conversar via Ollama local e conectar-se às APIs Gemini, Groq, NVIDIA, OpenRouter e g4f. Tudo gerenciado com uma interface interativa em terminal (CLI) ou interface gráfica (GUI) com sistema de persistência inteligente de histórico.
+Projeto modular em Python de um Agente de IA (Metis) capaz de consultar a web nativamente (DuckDuckGo com privacidade por padrão ou SearXNG opcional), conversar via Ollama local e conectar-se às APIs Gemini, Groq, NVIDIA e OpenRouter. Tudo gerenciado com uma interface interativa em terminal (CLI) ou interface gráfica (GUI) com sistema de persistência inteligente de histórico.
 
 ## Funcionalidades
 
 - Chat contínuo com persistência JSON à prova de falhas.
 - **Busca Web Nativa sem Docker**: Pesquisa em tempo real com DuckDuckGo (rápido, privado, zero containers).
 - Detecção automática de intenção de busca web (para notícias, cotações, novidades).
-- Modos múltiplos: Ollama local, Gemini, Groq, NVIDIA, OpenRouter, g4f (experimental) e busca web direta.
+- Modos múltiplos: Ollama local, Gemini, Groq, NVIDIA, OpenRouter e busca web direta.
 - Gerenciamento detalhado de histórico (truncamento e exclusão de turnos).
 - Integração resiliente, não quebra se algum serviço cair.
 

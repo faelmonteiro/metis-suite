@@ -166,14 +166,10 @@ def ver_tarefas() -> str:
 ACOES = [
     {
         "nome": "pesquisar_em_segundo_plano",
-        "descricao": (
-            "Pesquisa na web sem travar a conversa, salva um relatório em "
-            "Documentos/Metis/Pesquisas e notifica no fim. Use para pesquisas com calma "
-            "ou 'me avisa quando terminar'."
-        ),
+        "descricao": "Pesquisa na web sem travar a conversa; salva relatório em Documentos/Metis/Pesquisas e avisa no fim.",
         "parametros": {
             "type": "object",
-            "properties": {"assunto": {"type": "string", "description": "o que pesquisar, com detalhes"}},
+            "properties": {"assunto": {"type": "string", "description": "Com detalhes."}},
             "required": ["assunto"],
         },
         "executar": pesquisar_em_segundo_plano,

@@ -4,7 +4,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import api_ask
-import g4f_ask
 import manage_models
 
 # manage_models.py é um delegador para agente.models.cli e, no import, coloca a
@@ -19,12 +18,9 @@ def test_suite():
     # 1. Teste de parsing de mensagens com tags
     prompt = "[Sistema]: Você é um assistente.\n[Usuário]: Olá\n[Assistente]: Como posso ajudar?\n[Usuário]: Teste"
     msgs_api = api_ask.parse_messages(prompt)
-    msgs_g4f = g4f_ask.parse_messages(prompt)
     assert len(msgs_api) == 4, "Falha no parse_messages do api_ask"
-    assert len(msgs_g4f) == 4, "Falha no parse_messages do g4f_ask"
     assert msgs_api[0]["role"] == "system"
-    assert msgs_g4f[0]["role"] == "system"
-    print("  ✓ parse_messages() [api_ask e g4f_ask] OK")
+    print("  ✓ parse_messages() [api_ask] OK")
 
     # 2. Teste do payload Gemini
     gemini_req = api_ask.format_gemini_request(msgs_api)

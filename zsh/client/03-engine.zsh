@@ -1,7 +1,7 @@
 #!/usr/bin/env zsh
 # =============================================================================
 # client/03-engine.zsh
-# Motor de requisição de IA (Ollama Local, Web G4F e provedores de API).
+# Motor de requisição de IA (Ollama Local e provedores de API).
 # =============================================================================
 
 _ai_get_current_provider_info() {
@@ -17,7 +17,6 @@ _ai_get_current_provider_info() {
 
   case "$raw_last" in
     1|*Ollama*|*ollama*|*Local*) selected="OLLAMA" ;;
-    2|*G4F*|*Web*|*g4f*) selected="G4F" ;;
     3|*Gemini*|*gemini*) selected="GEMINI" ;;
     4|*Groq*|*groq*) selected="GROQ" ;;
     5|*NVIDIA*|*nvidia*) selected="NVIDIA" ;;
@@ -30,7 +29,6 @@ _ai_get_current_provider_info() {
       *Gemini*) selected="GEMINI" ;;
       *NVIDIA*) selected="NVIDIA" ;;
       *OpenRouter*) selected="OPENROUTER" ;;
-      *Web*|*G4F*) selected="G4F" ;;
       *Ollama*|*Local*) selected="OLLAMA" ;;
       "API: "*)
         # Servidor personalizado salvo pelo Ctrl+G (ex.: "API: deepseek").
@@ -58,7 +56,6 @@ _ai_get_current_provider_info() {
       GEMINI) active_model="$("$py_bin" "$manage_script" get_active "Gemini" 2>/dev/null)" ;;
       NVIDIA) active_model="$("$py_bin" "$manage_script" get_active "NVIDIA" 2>/dev/null)" ;;
       OPENROUTER) active_model="$("$py_bin" "$manage_script" get_active "OpenRouter" 2>/dev/null)" ;;
-      G4F) active_model="$("$py_bin" "$manage_script" get_active "G4F" 2>/dev/null)" ;;
       OLLAMA) active_model="$("$py_bin" "$manage_script" get_active "Ollama" 2>/dev/null)" ;;
       CUSTOM) active_model="$("$py_bin" "$manage_script" get_active "$custom_id" 2>/dev/null)" ;;
     esac
@@ -84,11 +81,6 @@ _ai_get_current_provider_info() {
       AI_ACTIVE_PROVIDER="OPENROUTER"
       AI_ACTIVE_MODEL="${active_model:-${OPENROUTER_MODEL:-inclusionai/ling-3.0-flash-fin:free}}"
       AI_ACTIVE_LABEL="OpenRouter (${AI_ACTIVE_MODEL})"
-      ;;
-    G4F)
-      AI_ACTIVE_PROVIDER="G4F"
-      AI_ACTIVE_MODEL="${active_model:-${G4F_MODEL:-gpt-4o}}"
-      AI_ACTIVE_LABEL="Web G4F (${AI_ACTIVE_MODEL})"
       ;;
     CUSTOM)
       AI_ACTIVE_PROVIDER="${(U)custom_id}"
@@ -190,9 +182,8 @@ _ai_query() {
 [CONTEÚDO TRUNCADO AUTOMATICAMENTE POR SEGURANÇA]"
   fi
 
-  local py_bin api_script g4f_script response="" exit_code=0
+  local py_bin api_script response="" exit_code=0
   api_script="${ZSH_AI_DIR:-$HOME/.local/share/metis/zsh}/api_ask.py"
-  g4f_script="${ZSH_AI_DIR:-$HOME/.local/share/metis/zsh}/g4f_ask.py"
 
   local err_file
   err_file="$(mktemp "${TMPDIR:-/tmp}/ai_query.XXXXXX" 2>/dev/null)" || err_file="${TMPDIR:-/tmp}/ai_query.${$}.${RANDOM}"
@@ -205,40 +196,6 @@ _ai_query() {
       if (( exit_code != 0 )); then
         rm -f "$err_file"
         return $exit_code
-      fi
-      ;;
-
-    G4F)
-      py_bin="$(_ai_get_python)" || py_bin=""
-
-      if [[ ! -f "$g4f_script" ]]; then
-        print -r -- "⚠️ g4f_ask.py não encontrado em $g4f_script" >&2
-        rm -f "$err_file"
-        return 127
-      fi
-
-      if [[ -z "$py_bin" ]]; then
-        print -r -- "⚠️ Python não encontrado para executar Web G4F." >&2
-        rm -f "$err_file"
-        return 127
-      fi
-
-      if command -v timeout >/dev/null 2>&1; then
-        response="$(AI_ACTIVE_MODEL="$AI_ACTIVE_MODEL" timeout "$timeout" "$py_bin" "$g4f_script" "$AI_ACTIVE_MODEL" "$prompt" 2>"$err_file")"
-        exit_code=$?
-      else
-        response="$(AI_ACTIVE_MODEL="$AI_ACTIVE_MODEL" "$py_bin" "$g4f_script" "$AI_ACTIVE_MODEL" "$prompt" 2>"$err_file")"
-        exit_code=$?
-      fi
-
-      if (( exit_code != 0 )) || [[ -z "$response" || "$response" == "[Sem resposta]" || "$response" == *"Erro g4f"* || "$response" == Traceback* || "$response" == ⚠️* ]]; then
-        if [[ -s "$err_file" ]]; then
-          cat "$err_file" >&2
-        else
-          print -r -- "⚠️ Falha ao comunicar com Web G4F (${AI_ACTIVE_MODEL})." >&2
-        fi
-        rm -f "$err_file"
-        return 1
       fi
       ;;
 

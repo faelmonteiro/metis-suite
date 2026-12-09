@@ -46,8 +46,31 @@ def carregar(recarregar: bool = False) -> dict[str, dict]:
     return _catalogo
 
 
-def declaracoes_openai(nomes: "set[str] | None" = None) -> list[dict]:
-    """As ações no formato `tools` da API compatível com OpenAI (todas, ou só `nomes`)."""
+_grandes_cache: dict[str, dict] = {}
+
+
+def grandes() -> dict[str, dict]:
+    """As ~28 ferramentas grandes (`_grandes`): para modelos grandes, no lugar das pequenas."""
+    if not _grandes_cache:
+        from agente.acoes import _grandes
+
+        _grandes_cache.update(_grandes.construir())
+    return _grandes_cache
+
+
+def _lista(usar_grandes: bool) -> dict[str, dict]:
+    return grandes() if usar_grandes else carregar()
+
+
+def existe(nome: str) -> bool:
+    return nome in carregar() or nome in grandes()
+
+
+def declaracoes_openai(nomes: "set[str] | None" = None, usar_grandes: bool = False) -> list[dict]:
+    """As ações no formato `tools` da API compatível com OpenAI (todas, ou só `nomes`).
+
+    `usar_grandes`: as ferramentas grandes (Gemini, Groq, NVIDIA...) em vez das
+    pequenas (modelos locais pequenos)."""
     return [
         {
             "type": "function",
@@ -57,7 +80,7 @@ def declaracoes_openai(nomes: "set[str] | None" = None) -> list[dict]:
                 "parameters": acao.get("parametros") or {"type": "object", "properties": {}},
             },
         }
-        for nome, acao in carregar().items()
+        for nome, acao in _lista(usar_grandes).items()
         if nomes is None or nome in nomes
     ]
 
@@ -84,7 +107,8 @@ PALAVRAS = {
     "briefing": "resumo dia bom briefing agenda novidades",
     "rotinas": "rotina rotinas",
     "tarefas": "pesquisa pesquisar pesquise relatorio tarefa tarefas investig noticia",
-    "tela": "tela olha olhar ve ver= le ler= aparec erro mostrando aberto isso aqui",
+    "tela": "tela olha olhar ve ver= le ler= aparec erro mostrando aberto isso aqui "
+            "area parte pedaco recorte trecho seleciona",
     "maos": "clica clicar clique digita digitar escreve escrever aperta apertar atalho "
             "rola rolar desce descer sobe subir ctrl enter tab esc botao menu",
     "ajustes": "brilho wifi wi internet rede bluetooth fone fones desliga desligar reinicia "
@@ -101,6 +125,19 @@ PALAVRAS = {
                  "arquivo cria criar",
     "textos": "arquivo arquivos pasta pastas diretorio conteudo le= ler= leia lista listar "
               "edita editar escreve escrever salva salvar cria criar pdf config configuracao",
+    "habilidades": "habilidade habilidades aprende aprenda aprendeu ensina ensinar ensinei "
+                   "passo passos jeito",
+    "apontar": "onde mostra mostrar aponta apontar marca marcar indica destaca cade fica",
+    "quadro": "fluxograma fluxogramas desenha desenhar desenho diagrama diagramas esquema "
+              "fluxo quadro rabisca mapa mental tabela compara comparar comparacao grafico "
+              "graficos barras linha tempo historia cronologia evolucao resume resumir estuda estudar "
+              "explica explicar explique",
+    "desenho_tela": "explica explicar ensina ensinar mostra mostrar desenha desenhar circula "
+                    "marca marcar aponta apontar seta tela limpa limpar apaga",
+    "explicar": "explica explicar explique explicacao entender entendo entendi significa funciona "
+                "sublinha destaca conceito",
+    "guiar": "tutorial guia guiar ensina ensinar ensine clico clicar faco passo passos",
+    "passos": "depois entao seguida primeiro segundo terceiro passos etapas lista ultimo final",
 }
 _PREFIXOS = {grupo: palavras.split() for grupo, palavras in PALAVRAS.items()}
 
@@ -125,15 +162,25 @@ def grupos_do_pedido(texto: str) -> set[str]:
               if any(_casa(p, x) for p in palavras for x in prefixos)}
     if any(_CAMINHO.search(p.strip("'\"`,.;:!?()")) for p in crus):
         grupos.add("textos")
+    from agente.habilidades import casa_pedido
+
+    if "habilidades" not in grupos and casa_pedido(texto):
+        grupos.add("habilidades")  # cita uma habilidade aprendida pelo nome
     return grupos
 
 
-def escolher(texto: str, usadas: "set[str] | None" = None) -> list[dict]:
+def _grupos_de(acao: dict) -> set[str]:
+    return acao.get("_grupos") or {acao.get("_modulo")}
+
+
+def escolher(texto: str, usadas: "set[str] | None" = None, usar_grandes: bool = False) -> list[dict]:
     """Declarações para este pedido: grupos citados + grupos das ações usadas há pouco + SEMPRE."""
-    catalogo = carregar()
+    catalogo = _lista(usar_grandes)
     grupos = grupos_do_pedido(texto) | SEMPRE
-    grupos |= {catalogo[n]["_modulo"] for n in (usadas or ()) if n in catalogo}
-    return declaracoes_openai({n for n, a in catalogo.items() if a.get("_modulo") in grupos})
+    for n in usadas or ():
+        if n in catalogo:
+            grupos |= _grupos_de(catalogo[n])
+    return declaracoes_openai({n for n, a in catalogo.items() if _grupos_de(a) & grupos}, usar_grandes)
 
 
 def descrever(nome: str, args: dict) -> str:
@@ -145,7 +192,9 @@ def descrever(nome: str, args: dict) -> str:
 
 def executar(nome: str, args: dict) -> str:
     """Roda uma ação. Nunca levanta: qualquer falha vira texto para a IA."""
-    acao = carregar().get(nome)
+    # Uma grande com o nome de uma pequena (ler_arquivo, escrever_arquivo) aceita
+    # tudo o que a pequena aceita: vale ela. Nomes antigos seguem valendo.
+    acao = grandes().get(nome) or carregar().get(nome)
     if acao is None:
         return f"Erro: não existe a ação '{nome}'."
     try:
@@ -157,3 +206,16 @@ def executar(nome: str, args: dict) -> str:
     except Exception as e:  # noqa: BLE001
         logger.exception("Ação '%s' falhou", nome)
         return f"Erro ao executar '{nome}': {e}"
+
+
+def executar_pedido(nome: str, args: dict) -> str:
+    """`executar` para o que o modelo pediu: com o vigia de repetição (`_vigia`)."""
+    from agente.acoes import _vigia
+
+    recusa = _vigia.antes(nome, args)
+    if recusa is not None:
+        logger.info("Vigia: '%s' não rodou de novo (%s)", nome, recusa[:80])
+        return recusa
+    resultado = executar(nome, args)
+    _vigia.depois(nome, args, resultado)
+    return resultado

@@ -237,14 +237,8 @@ fi
     # Atualiza dependências Python no venv
     if [ -d "$INSTALL_DIR/venv" ]; then
         echo -e "  ${CYAN}🐍 Atualizando dependências no venv...${NC}"
-        # G4F (opcional) separado: uma falha dele não impede o resto.
-        REQ_CORE="$(mktemp)"
-        grep -vE '^[[:space:]]*(g4f|curl_cffi)([<>=!~ ]|$)' "$INSTALL_DIR/requirements.txt" > "$REQ_CORE"
-        "$INSTALL_DIR/venv/bin/pip" install -r "$REQ_CORE" --upgrade --quiet || \
+        "$INSTALL_DIR/venv/bin/pip" install -r "$INSTALL_DIR/requirements.txt" --upgrade --quiet || \
             echo -e "  ${RED}❌ Falha ao atualizar as dependências do Metis (veja as mensagens do pip acima).${NC}"
-        rm -f "$REQ_CORE"
-        "$INSTALL_DIR/venv/bin/pip" install --upgrade "g4f>=0.3.0" "curl_cffi>=0.7.0" --quiet || \
-            echo -e "  ${YELLOW}⚠️ G4F (opcional) não atualizado; os outros provedores funcionam normalmente.${NC}"
         "$INSTALL_DIR/venv/bin/pip" install -e "$INSTALL_DIR" --no-deps --quiet || echo -e "  ${YELLOW}⚠️ Falha ao atualizar pacote local${NC}"
     fi
 

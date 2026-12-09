@@ -6,7 +6,9 @@ Passos:
     2. Tira a janelinha da voz rápida da frente por um instante (ela fica por
        cima de tudo) e tira o print com o `grim`, em JPEG reduzido.
     3. Manda a imagem e a pergunta ao cérebro da voz (Gemini, que enxerga
-       imagens) e devolve a resposta em texto, para a IA falar.
+       imagens) e devolve a resposta em texto, para a IA falar. No Gemini
+       Live, a imagem vai direto para a própria conversa ao vivo
+       (`base.olhos`), sem passar por um segundo modelo.
 
 Privacidade: o print sai do computador (vai para o servidor do cérebro), com
 tudo que estiver na tela. Por isso a descrição diz para usar SÓ quando o
@@ -15,12 +17,13 @@ usuário pedir para olhar/ver/ler a tela; e o print nunca é guardado em disco.
 
 import base64
 import os
+import re
 import tempfile
 import time
 
 import httpx
 
-from agente.acoes.base import ErroDeAcao, cerebro, hypr_despachar, hyprctl_json, rodar
+from agente.acoes.base import ErroDeAcao, cerebro, hypr_despachar, hyprctl_json, olhos, rodar
 
 TITULO_VOZ_RAPIDA = "Voz rápida"
 LARGURA_MAXIMA = 1600       # px: legível para o modelo e leve para enviar
@@ -95,10 +98,45 @@ class _SemAJanelinha:
         return False
 
 
+class Cancelado(ErroDeAcao):
+    """O usuário apertou Esc em vez de escolher a área."""
+
+
+ESPERA_AREA_S = 60.0
+
+
+def escolher_area() -> tuple[int, int, int, int]:
+    """Deixa o usuário arrastar um retângulo na tela (slurp); devolve (x, y, w, h)."""
+    with _SemAJanelinha():
+        try:
+            saida = rodar(["slurp", "-d", "-b", "#0f172a66", "-c", "#67e8f9ff", "-w", "2"],
+                          timeout=ESPERA_AREA_S)
+        except ErroDeAcao as e:
+            if "cancel" in str(e).lower() or "não respondeu" in str(e):
+                raise Cancelado("ele não escolheu nenhuma área") from e
+            raise
+    m = re.match(r"\s*(-?\d+),(-?\d+)\s+(\d+)x(\d+)", saida or "")
+    if not m:
+        raise ErroDeAcao("não entendi a área escolhida")
+    x, y, w, h = (int(v) for v in m.groups())
+    if w < 4 or h < 4:
+        raise Cancelado("a área escolhida ficou pequena demais")
+    return x, y, w, h
+
+
 def capturar(onde: str = "janela") -> tuple[bytes, str]:
-    """JPEG do que pedir e uma descrição curta do que foi capturado."""
-    alvo = _janela_em_uso() if onde != "tela" else None
-    if alvo is not None:
+    """JPEG do que pedir e uma descrição curta do que foi capturado.
+
+    onde: "janela" (a que ele estava usando), "tela" (tudo) ou "area" (ele
+    arrasta um retângulo com o mouse antes do print).
+    """
+    alvo = _janela_em_uso() if onde not in ("tela", "area") else None
+    if onde == "area":
+        x, y, w, h = escolher_area()
+        args = ["-g", f"{x},{y} {w}x{h}"]
+        descricao = "a área que você marcou"
+        largura = w
+    elif alvo is not None:
         (x, y), (w, h) = alvo["at"], alvo["size"]
         args = ["-g", f"{x},{y} {w}x{h}"]
         descricao = f"a janela '{alvo.get('title') or alvo.get('class')}'"
@@ -160,7 +198,17 @@ def perguntar_sobre_imagem(jpeg: bytes, pergunta: str) -> str:
 
 def olhar_tela(pergunta: str = "", onde: str = "janela") -> str:
     pergunta = (pergunta or "").strip() or "Descreva o que aparece na tela."
-    jpeg, descricao = capturar(onde)
+    try:
+        jpeg, descricao = capturar(onde)
+    except Cancelado:
+        return "Cancelado: ele não marcou nenhuma área da tela."
+    entregar = olhos()
+    if entregar is not None:
+        # Gemini Live: a imagem vai junto da resposta desta ação, direto
+        # para o modelo da conversa.
+        entregar(jpeg, "image/jpeg")
+        return (f"Aqui está o print de {descricao}. Olhe a imagem e responda "
+                f"ao que ele perguntou: '{pergunta}'. Fale só do que aparece nela.")
     resposta = perguntar_sobre_imagem(jpeg, pergunta)
     if not resposta:
         return f"Olhei {descricao}, mas o modelo de visão não respondeu nada."
@@ -170,18 +218,12 @@ def olhar_tela(pergunta: str = "", onde: str = "janela") -> str:
 ACOES = [
     {
         "nome": "olhar_tela",
-        "descricao": (
-            "Tira um print e analisa a tela do usuário: lê, descreve, explica erros, "
-            "resume. Use SÓ quando ele pedir para olhar, ver ou ler a tela ('o que tem "
-            "aqui?', 'que erro é esse?'): o print sai do computador."
-        ),
+        "descricao": "Tira um print e analisa a tela (lê, descreve, explica erros). Use SÓ quando ele pedir para olhar, ver ou ler a tela: o print sai do computador.",
         "parametros": {
             "type": "object",
             "properties": {
-                "pergunta": {"type": "string",
-                             "description": "O que o usuário quer saber sobre a tela, com as palavras dele."},
-                "onde": {"type": "string", "enum": ["janela", "tela"],
-                         "description": "janela = a que ele estava usando (padrão); tela = tudo."},
+                "pergunta": {"type": "string", "description": "Com as palavras dele."},
+                "onde": {"type": "string", "enum": ["janela", "tela", "area"], "description": "janela (padrão), tela, ou area: ele marca a parte com o mouse ('isso aqui')."},
             },
             "required": ["pergunta"],
         },

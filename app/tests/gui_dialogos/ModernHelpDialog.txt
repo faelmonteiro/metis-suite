@@ -59,7 +59,7 @@ QHBoxLayout||QVBoxLayout:|PyQt6.QtCore.QRect(15, 81, 643, 34)||True||||||
 QHBoxLayout||QVBoxLayout:|PyQt6.QtCore.QRect(15, 123, 643, 25)||True||||||
 QLabel||QFrame:|PyQt6.QtCore.QRect(15, 13, 643, 18)|True|True|✨  ORÁCULOS, MODELOS & PROVEDORES|color: #f0a85d; background: transparent;||||
 QLabel||QFrame:|PyQt6.QtCore.QRect(15, 39, 166, 34)|True|True|02 - Oráculos & Modelos|color: #67e8f9; background-color: #0e1a2c; padding: 4px 8px; border-radius: 4px;||||
-QLabel||QFrame:|PyQt6.QtCore.QRect(193, 39, 465, 34)|True|True|Painel completo de provedores: Ollama (local), Gemini, Groq, NVIDIA, G4F e Servidores Customizados (OpenRouter, DeepSeek, etc.).|color: #cbd5e1; background: transparent;||||
+QLabel||QFrame:|PyQt6.QtCore.QRect(193, 39, 465, 34)|True|True|Painel completo de provedores: Ollama (local), Gemini, Groq, NVIDIA e Servidores Customizados (OpenRouter, DeepSeek, etc.).|color: #cbd5e1; background: transparent;||||
 QLabel||QFrame:|PyQt6.QtCore.QRect(15, 81, 119, 34)|True|True|/modelo [nome]|color: #67e8f9; background-color: #0e1a2c; padding: 4px 8px; border-radius: 4px;||||
 QLabel||QFrame:|PyQt6.QtCore.QRect(146, 81, 512, 34)|True|True|Troca rápida de provedor ativo (ex: /modelo gemini, /modelo groq, /modelo ollama) ou abre a lista.|color: #cbd5e1; background: transparent;||||
 QLabel||QFrame:|PyQt6.QtCore.QRect(15, 123, 150, 25)|True|True|/apis, /api ou /chaves|color: #67e8f9; background-color: #0e1a2c; padding: 4px 8px; border-radius: 4px;||||

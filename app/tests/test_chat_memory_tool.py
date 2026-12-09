@@ -52,7 +52,9 @@ class TestFerramentaMemoriaDoChat(unittest.TestCase):
             for item in ferramentas_chat.declaracoes_gemini(pedido)[0]["functionDeclarations"]
         }
         self.assertIn("fato", openai["lembrar_fato"]["parameters"]["properties"])
-        self.assertIn("fato", gemini["lembrar_fato"]["parameters"]["properties"])
+        # O Gemini recebe as ferramentas grandes: lembrar_fato vira memoria(acao=guardar).
+        self.assertIn("fato", gemini["memoria"]["parameters"]["properties"])
+        self.assertIn("guardar", gemini["memoria"]["parameters"]["properties"]["acao"]["enum"])
 
 
 if __name__ == "__main__":
