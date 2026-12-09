@@ -122,6 +122,13 @@ def _sem_palco_nem_bolinha_reais(monkeypatch, tmp_path):
     from agente.gui import palco
 
     monkeypatch.setattr(palco, "posicao_do_cursor", lambda: None)   # nem o cursor de verdade
+    from agente import agentes
+
+    # agentes: sem janela, sem notificação e com pastas do teste
+    monkeypatch.setattr(agentes, "_pasta_estado", lambda: pasta)
+    monkeypatch.setattr(agentes, "_abrir_janela", lambda _pasta: None)
+    monkeypatch.setattr(agentes, "_notificar", lambda titulo, texto: None)
+    monkeypatch.setattr(agentes, "pasta_base", lambda: tmp_path / "agentes")
 
 
 @pytest.fixture(autouse=True)

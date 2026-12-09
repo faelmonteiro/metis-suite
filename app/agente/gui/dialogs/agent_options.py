@@ -377,9 +377,9 @@ class ModernAgentOptionsDialog(QDialog):
         self.chk_subagentes.setStyleSheet("color: #fad094; font-size: 11px; font-weight: bold;")
         lay.addWidget(self.chk_subagentes)
 
-        dica = QLabel("A Metis passa trabalhos pesados a um especialista e conta a resposta. "
-                      "Cada um pode usar outro modelo (um mais forte para código, por exemplo). "
-                      "Rodam na hora, enquanto você espera.")
+        dica = QLabel("Peça \u201cmanda o pesquisador ver X\u201d e a conversa continua: o agente "
+                      "trabalha sozinho (web, arquivos, comandos), aparece no canto da tela e avisa "
+                      "ao terminar. Até 3 juntos. Cada um pode usar outro modelo.")
         dica.setFont(QFont("Sans Serif", 8))
         dica.setStyleSheet("color: #64748b; background: transparent; padding-left: 20px;")
         dica.setWordWrap(True)

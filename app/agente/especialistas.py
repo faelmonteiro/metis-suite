@@ -1,71 +1,58 @@
-"""Sub-agentes: especialistas que o modelo da conversa chama para trabalho pesado.
+"""A equipe de sub-agentes: quem é cada especialista e com que modelo trabalha.
 
-Cada especialista tem um papel (o prompt dele) e, se ele escolher, um modelo
-próprio, por exemplo um modelo mais forte para código. Sem modelo escolhido,
-o especialista usa o mesmo cérebro das ações (`base.cerebro`). O modelo da conversa
-chama a ferramenta `chamar_especialista`, espera a resposta e conta a ele.
-
-Roda na hora, enquanto ele espera, e nada fica em segundo plano. No Gemini Live
-a ferramenta é NON_BLOCKING, então a conversa não trava.
-
-Liga com SUBAGENTES_ATIVO=1. Cada especialista liga, desliga e troca de modelo
-nas Opções do Agente; a escolha fica na preferência "especialistas":
+Quem roda os agentes é `agente.agentes`; aqui ficam o papel, as ferramentas e
+o modelo de cada especialista. A escolha do usuário fica na preferência
+"especialistas" (Opções do Agente):
     {"programador": {"ativo": true, "servidor": "groq", "modelo": "..."}}
+Sem modelo escolhido, o especialista usa o cérebro das ações (`base.cerebro`).
 """
-
-from typing import Optional
 
 from agente.utils import logger
 
 PREFERENCIA = "especialistas"
-NOME_ACAO = "chamar_especialista"
 SERVIDOR_OLLAMA = "ollama"
 MAX_TOKENS = 4096
-MAX_RESPOSTA = 12_000
-
-_BASE = (
-    "Você é um especialista que trabalha para a Metis, a assistente pessoal do usuário. "
-    "Responda em português do Brasil. A Metis vai repassar sua resposta a ele, então "
-    "entregue o resultado pronto, sem perguntas de volta: se faltar informação, diga o "
-    "que assumiu. "
-)
 
 ESPECIALISTAS: dict[str, dict] = {
-    "programador": {
-        "nome": "Programador",
-        "quando": "explicar, planejar, revisar ou depurar código e erros de programa",
-        "papel": _BASE + "Você é um programador sênior. Seja preciso: código correto, "
-                 "causa do erro antes da correção, e mostre só o trecho que importa.",
-    },
     "pesquisador": {
         "nome": "Pesquisador",
-        "quando": "pesquisar um assunto na internet agora e responder com fontes",
-        "papel": _BASE + "Você é um pesquisador. Use SÓ as fontes dadas; cite os links "
-                 "usados no fim. Se as fontes não bastarem, diga isso.",
-        "web": True,
+        "quando": "pesquisar a fundo na internet e entregar um relatório com fontes",
+        "papel": "Você é o Pesquisador: descobre as coisas. Busque de vários jeitos, abra as "
+                 "fontes, compare, e conte o que é verdade e de onde veio. Diga claramente o "
+                 "que não achou ou o que é incerto.",
+        "ferramentas": ["buscar_na_web", "ler_pagina", "ler_arquivo", "salvar_arquivo"],
+    },
+    "programador": {
+        "nome": "Programador",
+        "quando": "fazer código, scripts e páginas que funcionem",
+        "papel": "Você é o Programador: faz coisas que funcionam. Escreva o código, rode, "
+                 "conserte o que quebrar e entregue algo funcionando, não um plano.",
+        "ferramentas": ["salvar_arquivo", "ler_arquivo", "executar_comando", "buscar_na_web", "ler_pagina"],
     },
     "escritor": {
         "nome": "Escritor",
-        "quando": "escrever ou reescrever textos, e-mails, mensagens e posts",
-        "papel": _BASE + "Você é um escritor. Entregue o texto pronto para usar, no tom "
-                 "pedido; sem comentários antes ou depois do texto.",
+        "quando": "escrever documentos, e-mails, posts e textos prontos",
+        "papel": "Você é o Escritor: entrega texto pronto. Siga o tom e o tamanho pedidos, "
+                 "mantenha nomes, números e citações exatamente como vieram, e entregue o texto final.",
+        "ferramentas": ["salvar_arquivo", "ler_arquivo", "buscar_na_web", "ler_pagina"],
     },
     "revisor": {
         "nome": "Revisor",
-        "quando": "revisar um texto ou código e apontar erros com a correção",
-        "papel": _BASE + "Você é um revisor exigente. Liste os problemas do mais grave "
-                 "ao menos grave, cada um com a correção. Se estiver bom, diga.",
+        "quando": "conferir um trabalho (texto ou código) e achar os erros",
+        "papel": "Você é o Revisor: confere trabalho. Leia com cuidado, rode o que dá para rodar "
+                 "e conte primeiro os problemas reais, com onde estão e como corrigir. Se estiver bom, diga.",
+        "ferramentas": ["ler_arquivo", "executar_comando", "buscar_na_web", "ler_pagina", "salvar_arquivo"],
     },
-    "planejador": {
-        "nome": "Planejador",
-        "quando": "quebrar um objetivo grande em passos práticos, com ordem e prazos",
-        "papel": _BASE + "Você é um planejador. Entregue passos curtos e numerados, na "
-                 "ordem certa, com o que precisa estar pronto antes de cada um.",
+    "organizador": {
+        "nome": "Organizador",
+        "quando": "organizar, renomear e mover arquivos e pastas",
+        "papel": "Você é o Organizador: põe os arquivos em ordem. Escolha uma estrutura clara, "
+                 "mova e renomeie com cuidado, NUNCA apague nada, e diga o que foi para onde.",
+        "ferramentas": ["arquivos", "ler_arquivo"],
     },
 }
 
 
-# -- preferências ----------------------------------------------------------------
 def escolhas() -> dict[str, dict]:
     """{id: {"ativo", "servidor", "modelo"}} de todos, com os padrões preenchidos."""
     try:
@@ -108,17 +95,17 @@ def opcoes_de_modelo() -> list[tuple[str, str, str]]:
     return opcoes
 
 
-# -- rodar -----------------------------------------------------------------------
-def _cliente(escolha: dict):
-    """O cliente do modelo escolhido, ou o cérebro das ações quando nenhum foi escolhido."""
+def cliente(ident: str):
+    """O cliente do modelo do especialista, ou o cérebro das ações sem modelo escolhido."""
     from agente.acoes.base import ErroDeAcao, cerebro
 
+    escolha = escolhas().get(ident) or {}
     servidor, modelo = escolha.get("servidor"), escolha.get("modelo")
     if not (servidor and modelo):
-        cliente = cerebro()
-        if cliente is None:
-            raise ErroDeAcao("não há modelo para o especialista; escolha um nas Opções do Agente")
-        return cliente
+        c = cerebro()
+        if c is None:
+            raise ErroDeAcao("não há modelo para o agente; escolha um nas Opções do Agente")
+        return c
 
     from agente import config
     from agente.services.voz.cliente_openai import ClienteVozOpenAI, chave_do_servidor
@@ -135,77 +122,3 @@ def _cliente(escolha: dict):
     return ClienteVozOpenAI(base_url=url, modelo=modelo, api_key=chave, nome=nome,
                             timeout=float(getattr(config, "API_TIMEOUT", 120) or 120),
                             max_tokens_resposta=MAX_TOKENS)
-
-
-def _fontes_web(pedido: str) -> str:
-    from agente.acoes import tarefas
-
-    try:
-        fontes = tarefas._fontes(pedido)
-    except Exception as e:  # noqa: BLE001
-        logger.warning("Pesquisador sem fontes: %s", e)
-        return "\n\n(A busca na internet falhou: responda só se souber, avisando isso.)"
-    if not fontes:
-        return "\n\n(A busca não achou nada: diga isso.)"
-    blocos = []
-    for i, f in enumerate(fontes, 1):
-        corpo = f.get("conteudo") or f.get("content") or f.get("snippet") or f.get("body") or ""
-        blocos.append(f"[{i}] {f.get('title', '')}\n{f.get('url', '')}\n{str(corpo)[:tarefas.CHARS_POR_PAGINA]}")
-    return "\n\nFontes:\n\n" + "\n\n".join(blocos)
-
-
-def chamar(especialista: str, pedido: str, contexto: str = "") -> str:
-    from agente.acoes.base import ErroDeAcao
-
-    ident = (especialista or "").strip().lower()
-    if ident not in ESPECIALISTAS:
-        raise ErroDeAcao(f"não existe o especialista '{especialista}'. Existem: {', '.join(ativos())}")
-    escolha = escolhas()[ident]
-    if not escolha["ativo"]:
-        raise ErroDeAcao(f"o especialista '{ident}' está desligado nas Opções do Agente")
-    pedido = (pedido or "").strip()
-    if not pedido:
-        raise ErroDeAcao("falta o pedido para o especialista")
-    esp = ESPECIALISTAS[ident]
-    texto = f"Pedido do usuário: {pedido}"
-    if (contexto or "").strip():
-        texto += f"\n\nContexto:\n{contexto.strip()}"
-    if esp.get("web"):
-        texto += _fontes_web(pedido)
-    mensagens = [{"role": "system", "content": esp["papel"]}, {"role": "user", "content": texto}]
-    cliente = _cliente(escolha)
-    logger.info("Especialista '%s' em %s", ident, getattr(cliente, "modelo", "?"))
-    try:
-        resposta = "".join(cliente.responder_stream(mensagens)).strip()
-    except Exception as e:  # noqa: BLE001
-        raise ErroDeAcao(f"o especialista '{ident}' falhou: {e}") from e
-    if not resposta:
-        raise ErroDeAcao(f"o especialista '{ident}' não respondeu nada")
-    if len(resposta) > MAX_RESPOSTA:
-        resposta = resposta[:MAX_RESPOSTA] + "\n[... resposta cortada]"
-    return f"Resposta do {esp['nome'].lower()}:\n{resposta}"
-
-
-def acoes() -> dict[str, dict]:
-    """A ferramenta `chamar_especialista` com os especialistas ligados (vazio se nenhum)."""
-    ligados = ativos()
-    if not ligados:
-        return {}
-    lista = "; ".join(f"{i}: {ESPECIALISTAS[i]['quando']}" for i in ligados)
-    return {NOME_ACAO: {
-        "nome": NOME_ACAO,
-        "descricao": ("Passa um trabalho pesado a um especialista e devolve a resposta dele. "
-                      f"Especialistas: {lista}. Em `pedido`, copie as palavras exatas dele."),
-        "parametros": {
-            "type": "object",
-            "properties": {
-                "especialista": {"type": "string", "enum": ligados},
-                "pedido": {"type": "string", "description": "O pedido, com as palavras exatas dele."},
-                "contexto": {"type": "string", "description": "Texto, código ou dados que o especialista precisa ver."},
-            },
-            "required": ["especialista", "pedido"],
-        },
-        "executar": chamar,
-        "_modulo": "especialistas",
-        "_grupos": {"especialistas"},
-    }}

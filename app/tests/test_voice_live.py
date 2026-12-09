@@ -127,6 +127,23 @@ class TestSessaoLive(unittest.TestCase):
     def _estados(self):
         return [e[1] for e in self.eventos if e[0] == "estado"]
 
+    def test_agente_que_termina_e_contado_quando_a_conversa_fica_quieta(self):
+        from agente import agentes
+        from agente.services import voice_live as vl
+
+        self.addCleanup(setattr, vl, "QUIETO_PARA_AVISO_S", vl.QUIETO_PARA_AVISO_S)
+        vl.QUIETO_PARA_AVISO_S = 0.0
+        s = self._sessao(ferramentas=[{"type": "function", "function": {
+            "name": "mandar_agente", "description": "x", "parameters": {"type": "object", "properties": {}}}}])
+        self.assertIn(s.avisar_agente, agentes._ouvintes)
+        s.avisar_agente("O agente Pesquisador (a1) terminou. Resumo: achei três opções.")
+        self.assertTrue(_esperar(lambda: self.ws.do_tipo("clientContent")))
+        texto = self.ws.do_tipo("clientContent")[0]["turns"][0]["parts"][0]["text"]
+        self.assertIn("achei três opções", texto)
+        self.assertIn("não é fala do usuário", texto)
+        s.parar()
+        self.assertNotIn(s.avisar_agente, agentes._ouvintes)
+
     def test_aviso_ao_abrir_vai_como_texto_do_sistema(self):
         self._sessao(aviso_inicial=lambda: "Antes de tudo: a bateria está em 9%.")
         self.assertTrue(_esperar(lambda: self.ws.do_tipo("clientContent")))

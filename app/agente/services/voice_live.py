@@ -69,6 +69,7 @@ ESPERAS_RECONEXAO = (1.0, 2.0, 4.0, 8.0)   # s entre tentativas de reabrir a ses
 # e ela "trava": você fala e nada acontece. Estes tempos destravam.
 ESPERA_FIM_FALA_S = 6.0     # o som dela acabou e o fim do turno não veio: volta a ouvir
 ESPERA_RESPOSTA_S = 15.0    # mandou o resultado de uma ação e o servidor ficou calado
+QUIETO_PARA_AVISO_S = 3.0   # aviso de agente que terminou: só depois de tanto tempo sem conversa
 # Ferramentas lentas que vão como NON_BLOCKING: o Gemini segue falando enquanto
 # rodam, e o resultado chega depois. Ficam de fora as que mostram imagem
 # (olhar_tela: só olha o print se ele vier DENTRO da resposta que ele espera) e
@@ -183,6 +184,7 @@ class SessaoLive:
         self._cutucou = False
         self._acoes_rodando = 0
         self._canceladas: set[str] = set()   # ids que o Gemini cancelou (ele interrompeu)
+        self._noticias: list[str] = []       # agentes que terminaram, esperando a conversa ficar quieta
         self._acoes_trava = threading.Lock()
         # () -> str: o que dizer ao abrir (bateria, lembrete...; ver agente.avisos).
         self.aviso_inicial = aviso_inicial
@@ -190,6 +192,10 @@ class SessaoLive:
     # -- interface igual à SessaoDeVoz -----------------------------------------
     def iniciar(self) -> None:
         self._parar.clear()
+        if any(f.get("function", f).get("name") == "mandar_agente" for f in self.ferramentas):
+            from agente import agentes
+
+            agentes.ouvir(self.avisar_agente)
         t = threading.Thread(target=self._executar, name="metis-live", daemon=True)
         self._threads = [t]
         t.start()
@@ -227,8 +233,19 @@ class SessaoLive:
             self.reprodutor.parar()
             self._fechar_turno_dela(interrompido=True)
 
+    def avisar_agente(self, texto: str) -> None:
+        """Um agente terminou: ela conta quando a conversa estiver quieta (ver `_vigiar`)."""
+        with self._acoes_trava:
+            self._noticias.append(texto)
+
     def parar(self) -> None:
         self._parar.set()
+        try:
+            from agente import agentes
+
+            agentes.parar_de_ouvir(self.avisar_agente)
+        except Exception:  # noqa: BLE001
+            pass
         self._sons.put(None)
         self.reprodutor.parar()
         self.microfone.parar()
@@ -377,9 +394,9 @@ class SessaoLive:
 
         if not getattr(config, "VOICE_LIVE_NAO_BLOQUEANTE", True):
             return frozenset()
-        # Conexões MCP e especialistas vão a outro programa ou modelo: lentas também.
+        # Conexões MCP vão a outro programa (e quase sempre à internet): lentas também.
         mcp = {f.get("function", f).get("name", "") for f in self.ferramentas or []}
-        return FERRAMENTAS_LENTAS | {n for n in mcp if n.startswith("mcp_") or n == "chamar_especialista"}
+        return FERRAMENTAS_LENTAS | {n for n in mcp if n.startswith("mcp_")}
 
     def _receber(self) -> bool:
         """Processa mensagens até a conexão fechar. True = fechou avisando (goAway)."""
@@ -428,6 +445,16 @@ class SessaoLive:
         with self._acoes_trava:
             rodando = self._acoes_rodando > 0
         if rodando or self._parar.is_set():
+            return
+        if (self._noticias and self._estado == "ouvindo" and self._resposta_enviada_em is None
+                and not self._falando.is_set() and agora - self._ultimo_conteudo > QUIETO_PARA_AVISO_S):
+            with self._acoes_trava:
+                noticias, self._noticias = self._noticias, []
+            self._resposta_enviada_em = agora
+            self._enviar({"clientContent": {"turns": [{"role": "user", "parts": [{"text": (
+                "[Aviso automático do sistema; não é fala do usuário.] Conte a ele em uma ou duas "
+                "frases curtas e espere ele falar: " + " ".join(noticias)
+            )}]}], "turnComplete": True}})
             return
         if self._resposta_enviada_em is not None:
             if agora - max(self._resposta_enviada_em, self._ultimo_conteudo) < ESPERA_RESPOSTA_S:

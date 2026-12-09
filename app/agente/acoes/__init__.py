@@ -47,6 +47,7 @@ def carregar(recarregar: bool = False) -> dict[str, dict]:
 
 
 _grandes_cache: dict[str, dict] = {}
+_AGENTES = {"mandar_agente", "ver_agentes", "parar_agente"}
 
 
 def grandes() -> dict[str, dict]:
@@ -60,18 +61,18 @@ def grandes() -> dict[str, dict]:
 
 def conexoes() -> dict[str, dict]:
     """Ferramentas de fora do pacote, cada uma com a sua chave nas Opções do Agente:
-    servidores MCP (`agente.conexoes`, MCP_ATIVO) e sub-agentes
-    (`agente.especialistas`, SUBAGENTES_ATIVO). Vazio com as duas desligadas."""
+    servidores MCP (`agente.conexoes`, MCP_ATIVO) e agentes em segundo plano
+    (`agente.agentes`, SUBAGENTES_ATIVO). Vazio com as duas desligadas."""
     from agente import config
 
     extras: dict[str, dict] = {}
     if getattr(config, "SUBAGENTES_ATIVO", False):
         try:
-            from agente import especialistas
+            from agente import agentes
 
-            extras.update(especialistas.acoes())
+            extras.update(agentes.acoes())
         except Exception:  # noqa: BLE001
-            logger.exception("Especialistas falharam")
+            logger.exception("Agentes falharam")
     if getattr(config, "MCP_ATIVO", False):
         try:
             from agente import conexoes as mcp
@@ -217,7 +218,7 @@ def _grupos_mcp(texto: str, catalogo: dict[str, dict]) -> set[str]:
 def escolher(texto: str, usadas: "set[str] | None" = None, usar_grandes: bool = False) -> list[dict]:
     """Declarações para este pedido: grupos citados + grupos das ações usadas há pouco + SEMPRE."""
     catalogo = _lista(usar_grandes)
-    grupos = grupos_do_pedido(texto) | SEMPRE | {"especialistas"} | _grupos_mcp(texto, catalogo)
+    grupos = grupos_do_pedido(texto) | SEMPRE | {"agentes"} | _grupos_mcp(texto, catalogo)
     for n in usadas or ():
         if n in catalogo:
             grupos |= _grupos_de(catalogo[n])
@@ -236,7 +237,7 @@ def executar(nome: str, args: dict) -> str:
     # Uma grande com o nome de uma pequena (ler_arquivo, escrever_arquivo) aceita
     # tudo o que a pequena aceita: vale ela. Nomes antigos seguem valendo.
     acao = grandes().get(nome) or carregar().get(nome)
-    if acao is None and (nome.startswith("mcp_") or nome == "chamar_especialista"):
+    if acao is None and (nome.startswith("mcp_") or nome in _AGENTES):
         acao = conexoes().get(nome)
     if acao is None:
         return f"Erro: não existe a ação '{nome}'."
