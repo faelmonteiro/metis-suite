@@ -162,7 +162,7 @@ def pasta_conhecida(alvo: str) -> "str | None":
     if normalizar(texto) in _CASA:
         return str(Path.home())
     texto = _PREFIXO_PASTA.sub("", texto).strip()
-    if normalizar(texto.replace("\\", "/").split("/")[0]) not in arquivos._APELIDOS:
+    if arquivos.pasta_padrao(texto) is None:
         return None
     try:
         return str(arquivos.pasta(texto))
@@ -228,6 +228,10 @@ def abrir_endereco(endereco: str = "", pesquisa: str = "") -> str:
     if not endereco:
         raise ErroDeAcao("diga o site, o arquivo ou o que pesquisar")
     caminho = Path(os.path.expanduser(endereco))
+    if not caminho.exists():
+        pasta = pasta_conhecida(endereco)  # '~/Documents' -> ~/Documentos
+        if pasta is not None:
+            caminho = Path(pasta)
     if caminho.exists():
         lancar(["xdg-open", str(caminho)])
         return f"Abri {caminho.name or caminho}."

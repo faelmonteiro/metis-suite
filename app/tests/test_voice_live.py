@@ -112,9 +112,9 @@ class TestSessaoLive(unittest.TestCase):
         s = SessaoLive(
             api_key="k", modelo="gemini-x-live", microfone=MicFalso(), reprodutor=self.som,
             conectar=lambda *a, **k: self.conexoes.pop(0),
-            ferramentas=[{"type": "function", "function": {
+            ferramentas=extra.pop("ferramentas", [{"type": "function", "function": {
                 "name": "consultar_sistema", "description": "estado do PC",
-                "parameters": {"type": "object", "properties": {"o_que": {"type": "string"}}}}}],
+                "parameters": {"type": "object", "properties": {"o_que": {"type": "string"}}}}}]),
             **{"executar_acao": executar, **extra},
             ao_estado=anotar("estado"), ao_usuario=anotar("usuario"), ao_metis=anotar("metis"),
             ao_erro=anotar("erro"), ao_frase=anotar("frase"), ao_acao=anotar("acao"),
@@ -205,6 +205,66 @@ class TestSessaoLive(unittest.TestCase):
         self.ws.servidor(toolCall={"functionCalls": [{"id": "c1", "name": "consultar_sistema", "args": {}}]})
         self.assertTrue(_esperar(lambda: self.ws.do_tipo("toolResponse")))
         self.assertNotIn("parts", self.ws.do_tipo("toolResponse")[0]["functionResponses"][0])
+
+    # -- ferramentas lentas (NON_BLOCKING) ------------------------------------------
+    @staticmethod
+    def _decl(nome):
+        return {"type": "function", "function": {"name": nome, "description": nome,
+                "parameters": {"type": "object", "properties": {"x": {"type": "string"}}}}}
+
+    def _com_lentas(self, executar):
+        nomes = ("consultar_sistema", "agir_no_app", "olhar_tela")
+        return self._sessao(ferramentas=[self._decl(n) for n in nomes], executar_acao=executar)
+
+    def _declaracoes(self):
+        return {d["name"]: d for d in self.ws.do_tipo("setup")[0]["tools"][0]["functionDeclarations"]}
+
+    def test_prompt_proprio_do_live(self):
+        self._sessao()
+        texto = self.ws.do_tipo("setup")[0]["systemInstruction"]["parts"][0]["text"]
+        self.assertTrue(texto.startswith(voice_live.PROMPT_VOZ_LIVE))
+
+    def test_lentas_vao_como_non_blocking_menos_as_de_imagem(self):
+        self._com_lentas(lambda n, a: "ok")
+        d = self._declaracoes()
+        self.assertEqual(d["agir_no_app"]["behavior"], "NON_BLOCKING")
+        self.assertNotIn("behavior", d["olhar_tela"])        # o print vai dentro da resposta
+        self.assertNotIn("behavior", d["consultar_sistema"])
+
+    def test_interruptor_desliga_o_non_blocking(self):
+        from agente import config
+
+        with mock.patch.object(config, "VOICE_LIVE_NAO_BLOQUEANTE", False):
+            self._com_lentas(lambda n, a: "ok")
+        self.assertFalse(any("behavior" in d for d in self._declaracoes().values()))
+
+    def test_lenta_nao_segura_a_resposta_da_rapida(self):
+        solta = threading.Event()
+
+        def executar(nome, args):
+            if nome == "agir_no_app":
+                solta.wait(5)
+            return f"fim de {nome}"
+
+        self._com_lentas(executar)
+        self.ws.servidor(toolCall={"functionCalls": [{"id": "r", "name": "consultar_sistema", "args": {}},
+                                                     {"id": "l", "name": "agir_no_app", "args": {}}]})
+        self.assertTrue(_esperar(lambda: self.ws.do_tipo("toolResponse")))
+        self.assertEqual([r["id"] for r in self.ws.do_tipo("toolResponse")[0]["functionResponses"]], ["r"])
+        solta.set()
+        self.assertTrue(_esperar(lambda: len(self.ws.do_tipo("toolResponse")) == 2))
+        self.assertEqual(self.ws.do_tipo("toolResponse")[1]["functionResponses"][0]["id"], "l")
+
+    def test_cancelada_nao_recebe_resposta(self):
+        solta = threading.Event()
+        s = self._com_lentas(lambda n, a: (solta.wait(5), "feito")[1])
+        self.ws.servidor(toolCall={"functionCalls": [{"id": "l", "name": "agir_no_app", "args": {}}]})
+        self.ws.servidor(toolCallCancellation={"ids": ["l"]})
+        self.assertTrue(_esperar(lambda: "l" in s._canceladas))
+        solta.set()
+        self.assertTrue(_esperar(lambda: s._acoes_rodando == 0))
+        time.sleep(0.05)
+        self.assertEqual(self.ws.do_tipo("toolResponse"), [])
 
     def test_interromper_descarta_o_resto(self):
         s = self._sessao()

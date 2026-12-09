@@ -174,6 +174,34 @@ class TestLer(_ComHomeFalso):
             arquivos.ler_documento("coisa.bin")
 
 
+class TestPastasEmIngles(_ComHomeFalso):
+    """O modelo às vezes traduz: 'documents', '~/Documents' -> a pasta real (~/Documentos)."""
+
+    def setUp(self):
+        super().setUp()
+        self.criar("Documentos/Contas/luz.txt")
+        self.documentos = self.home / "Documentos"
+
+    def test_apelido_em_ingles_e_caminho_traduzido(self):
+        self.assertEqual(arquivos.pasta("documents"), self.documentos)
+        self.assertEqual(arquivos.pasta("~/Documents"), self.documentos)
+        self.assertEqual(arquivos.pasta("~/Documents/Contas"), self.documentos / "Contas")
+        self.assertEqual(arquivos.pasta_padrao("Pictures"), self.home / "Imagens")
+        self.assertIsNone(arquivos.pasta_padrao("Projetos"))
+
+    def test_caminho_que_existe_de_verdade_vale_como_esta(self):
+        (self.home / "Documents").mkdir()
+        self.assertEqual(arquivos.pasta("~/Documents"), self.home / "Documents")
+
+    def test_listar_e_abrir_com_o_nome_em_ingles(self):
+        from agente.acoes import apps
+
+        self.assertIn("Contas", acoes.executar("listar_diretorio", {"caminho": "~/Documents"}))
+        with mock.patch.object(apps, "lancar") as lancar:
+            apps.abrir_endereco("~/Documents")
+        lancar.assert_called_once_with(["xdg-open", str(self.documentos)])
+
+
 class TestCatalogo(unittest.TestCase):
     def test_registradas(self):
         nomes = set(acoes.carregar(recarregar=True))

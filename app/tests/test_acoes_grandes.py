@@ -117,11 +117,31 @@ class TestAbrir(unittest.TestCase):
         m["abrir_endereco"].assert_not_called()
 
     def test_pesquisa_e_navegador_da_metis(self):
-        with falsas(abrir_endereco="ok", abrir_no_navegador="ok2") as m:
+        with falsas(abrir_endereco="ok", abrir_no_navegador="ok2") as m, \
+                mock.patch.object(_grandes, "_abrir_no_dele", return_value=False):
             acoes.executar("abrir", {"pesquisa": "gatos"})
             acoes.executar("abrir", {"alvo": "g1.globo.com", "no_navegador_da_metis": True})
         m["abrir_endereco"].assert_called_once_with(pesquisa="gatos")
         m["abrir_no_navegador"].assert_called_once_with(endereco="g1.globo.com")
+
+    def test_com_o_navegador_dele_aberto_o_site_vai_para_ele(self):
+        """Ele abriu o Firefox e pediu um site: não abrir o Firefox separado da Metis."""
+        with falsas(abrir_endereco="Abri pt.wikipedia.org.", abrir_no_navegador="x") as m, \
+                mock.patch.object(_grandes, "_abrir_no_dele", return_value=True):
+            r = acoes.executar("abrir", {"alvo": "https://pt.wikipedia.org", "no_navegador_da_metis": True})
+        m["abrir_no_navegador"].assert_not_called()
+        m["abrir_endereco"].assert_called_once_with(endereco="https://pt.wikipedia.org")
+        self.assertIn("agir_na_pagina", r)  # o caminho para quando precisar clicar/preencher
+
+    def test_abrir_no_dele_olha_as_janelas(self):
+        from agente.acoes import navegador
+
+        firefox = {"class": "firefox", "title": "Mozilla Firefox"}
+        for aberto, janela, esperado in ((False, firefox, True), (True, firefox, False), (False, None, False)):
+            with self.subTest(dela_aberto=aberto, janela=janela), \
+                    mock.patch.object(navegador, "esta_aberto", return_value=aberto), \
+                    mock.patch.object(navegador, "_navegador_dele", return_value=janela):
+                self.assertIs(_grandes._abrir_no_dele(), esperado)
 
 
 class TestConteudoIntacto(unittest.TestCase):

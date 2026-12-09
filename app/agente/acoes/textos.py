@@ -19,15 +19,6 @@ from agente.utils import caminho_leitura_seguro, logger
 MAX_LEITURA = 100_000
 
 # Apelidos de pastas comuns ("downloads", "documentos"...).
-_APELIDOS = {
-    "~/Downloads": {"download", "downloads"},
-    "~/Documentos": {"documento", "documentos"},
-    "~/Imagens": {"imagem", "imagens", "pictures", "fotos"},
-    "~/Músicas": {"musica", "musicas", "music"},
-    "~/Vídeos": {"video", "videos"},
-    "~/Área de trabalho": {"desktop", "area de trabalho"},
-}
-
 _FONTES_PDF = (
     "/usr/share/fonts/TTF/DejaVuSans.ttf",
     "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf",
@@ -40,7 +31,8 @@ def resolver_caminho(caminho: str) -> str:
     """O caminho como o usuário falou -> um que existe, se der para achar.
 
     Tenta como está, na pasta atual, na pasta pessoal, por nome sem
-    acento/maiúsculas, e os apelidos ("downloads"). Senão devolve como veio.
+    acento/maiúsculas, e as pastas do sistema pelo apelido ("downloads",
+    "documents"). Senão devolve como veio.
     """
     texto = str(caminho or "").strip()
     if not texto or texto in (".", "./"):
@@ -56,10 +48,12 @@ def resolver_caminho(caminho: str) -> str:
                     return str(item)
         except OSError:
             continue
-    for destino, apelidos in _APELIDOS.items():
-        if alvo in apelidos:
-            return destino
-    return texto
+    # Apelidos e o nome em inglês ('documents', '~/Documents/x'): a pasta real do
+    # sistema, a mesma que as outras ações de arquivos usam.
+    from agente.acoes.arquivos import pasta_padrao
+
+    padrao = pasta_padrao(texto)
+    return str(padrao) if padrao is not None else texto
 
 
 def _seguro(caminho: str, pasta: bool = False) -> Path:

@@ -106,7 +106,15 @@ def abrir(alvo: str = "", pesquisa: str = "", no_navegador_da_metis: bool = Fals
     if not alvo and not pesquisa:
         raise ErroDeAcao("diga o que abrir (app, site, arquivo ou pasta) ou o que pesquisar")
     if no_navegador_da_metis:
-        return _p("abrir_no_navegador", endereco=alvo or pesquisa)
+        if not _abrir_no_dele():
+            return _p("abrir_no_navegador", endereco=alvo or pesquisa)
+        # Ele abriu o navegador DELE e pediu um site: abrir num Firefox separado
+        # (perfil da Metis, sem os logins dele) parecia "outro navegador".
+        r = _p("abrir_endereco", endereco=alvo) if alvo else _p("abrir_endereco", pesquisa=pesquisa)
+        if _falhou(r):
+            return r
+        return (r + " Abri no navegador dele, que já estava aberto. Se precisar preencher ou "
+                "clicar na página por ele, use agir_na_pagina começando pelo passo abrir.")
     if not alvo:
         return _p("abrir_endereco", pesquisa=pesquisa)
     if _ENDERECO.search(alvo):
@@ -121,6 +129,16 @@ def abrir(alvo: str = "", pesquisa: str = "", no_navegador_da_metis: bool = Fals
     if _falhou(r2):
         return r2
     return f"Não há app '{alvo}' instalado; abri o site de '{alvo}' no navegador (primeiro resultado da busca)."
+
+
+def _abrir_no_dele() -> bool:
+    """O navegador dele está na frente e o da Metis fechado?"""
+    from agente.acoes import navegador
+
+    try:
+        return not navegador.esta_aberto() and navegador._navegador_dele() is not None
+    except Exception:  # noqa: BLE001 - sem Hyprland etc.: segue o pedido do modelo
+        return False
 
 
 # -- passos no navegador da Metis --------------------------------------------------
@@ -333,8 +351,9 @@ def construir() -> dict[str, dict]:
     add("abrir",
         "Abre app instalado (pelo nome, em qualquer idioma), site, arquivo ou pasta ('downloads', '~/x.pdf'), "
         "ou pesquisa na web. Pasta abre no gerenciador de arquivos: passe só a pasta (alvo='downloads'). Para buscar num site, passe o endereço da busca (ex.: "
-        "https://www.youtube.com/results?search_query=gatos). no_navegador_da_metis=true abre no Firefox "
-        "da Metis, onde ela pode ler, preencher e clicar com agir_na_pagina.",
+        "https://www.youtube.com/results?search_query=gatos). Sites abrem no navegador DELE. "
+        "no_navegador_da_metis=true (Firefox separado da Metis) só quando você precisar preencher ou "
+        "clicar na página por ele; para isso prefira agir_na_pagina com o passo abrir.",
         _obj({"alvo": {**_S, "description": "App, site, arquivo ou pasta."},
               "pesquisa": {**_S, "description": "O que pesquisar na web (sem alvo)."},
               "no_navegador_da_metis": _B}),

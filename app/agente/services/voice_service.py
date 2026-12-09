@@ -47,6 +47,7 @@ from agente.services.voz.prompts import (  # noqa: F401
     PROMPT_TRANSCRICAO,
     PROMPT_TRANSCRICAO_SIMPLES,
     PROMPT_VOZ,
+    PROMPT_VOZ_LIVE,
 )
 from agente.services.voz.audio import (  # noqa: F401
     CARACTERES_POR_SEGUNDO,

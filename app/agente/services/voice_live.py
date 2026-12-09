@@ -34,7 +34,7 @@ from typing import Callable, Optional
 from agente.memoria import texto_para_prompt
 from agente.services.voice_service import (
     PROMPT_ACOES_GRANDES,
-    PROMPT_VOZ,
+    PROMPT_VOZ_LIVE,
     SENSIBILIDADES,
     TAXA_MICROFONE,
     TAXA_TTS,
@@ -69,6 +69,15 @@ ESPERAS_RECONEXAO = (1.0, 2.0, 4.0, 8.0)   # s entre tentativas de reabrir a ses
 # e ela "trava": você fala e nada acontece. Estes tempos destravam.
 ESPERA_FIM_FALA_S = 6.0     # o som dela acabou e o fim do turno não veio: volta a ouvir
 ESPERA_RESPOSTA_S = 15.0    # mandou o resultado de uma ação e o servidor ficou calado
+# Ferramentas lentas que vão como NON_BLOCKING: o Gemini segue falando enquanto
+# rodam, e o resultado chega depois. Ficam de fora as que mostram imagem
+# (olhar_tela: só olha o print se ele vier DENTRO da resposta que ele espera) e
+# as que esperam o usuário (mostrar_passo espera o clique; mandar_mensagem, a
+# confirmação).
+FERRAMENTAS_LENTAS = frozenset({
+    "agir_no_app", "agir_na_pagina", "executar_comando", "programar", "ler_arquivo",
+    "arquivos", "consultar_clima", "briefing_do_dia",
+})
 LIMITE_ACAO_S = 90.0        # uma ação travada não prende a conversa (a confirmação leva até 30 s)
 CUTUCADA = ("[Aviso automático do sistema; não é fala do usuário.] O resultado da ação já "
             "chegou. Responda agora ao usuário, em uma ou duas frases curtas.")
@@ -82,12 +91,16 @@ def e_modelo_live(modelo: str) -> bool:
     return "live" in m or "native-audio" in m
 
 
-def _ferramentas_gemini(declaracoes_openai: list[dict]) -> list[dict]:
-    """Formato `tools` da OpenAI -> functionDeclarations do Gemini."""
+def _ferramentas_gemini(declaracoes_openai: list[dict], lentas: frozenset = frozenset()) -> list[dict]:
+    """Formato `tools` da OpenAI -> functionDeclarations do Gemini.
+
+    `lentas`: as que vão com behavior NON_BLOCKING (só no Live)."""
     funcoes = []
     for d in declaracoes_openai or []:
         f = d.get("function", d)
         item = {"name": f["name"], "description": f.get("description", "")}
+        if f["name"] in lentas:
+            item["behavior"] = "NON_BLOCKING"
         params = f.get("parameters") or {}
         if params.get("properties"):
             item["parameters"] = params
@@ -106,7 +119,7 @@ class SessaoLive:
         reprodutor: Optional[Reprodutor] = None,
         historico: Optional[list[dict]] = None,
         max_historico: int = 12,
-        prompt_sistema: str = PROMPT_VOZ,
+        prompt_sistema: str = PROMPT_VOZ_LIVE,
         interromper_por_voz: bool = False,
         som_pode_falar: bool = True,
         ferramentas: Optional[list[dict]] = None,
@@ -169,6 +182,7 @@ class SessaoLive:
         self._resposta_enviada_em: Optional[float] = None   # resultado de ação esperando a fala dela
         self._cutucou = False
         self._acoes_rodando = 0
+        self._canceladas: set[str] = set()   # ids que o Gemini cancelou (ele interrompeu)
         self._acoes_trava = threading.Lock()
         # () -> str: o que dizer ao abrir (bateria, lembrete...; ver agente.avisos).
         self.aviso_inicial = aviso_inicial
@@ -353,10 +367,15 @@ class SessaoLive:
                 "slidingWindow": {"targetTokens": MANTER_TOKENS},
             },
         }
-        ferramentas = _ferramentas_gemini(self.ferramentas)
+        ferramentas = _ferramentas_gemini(self.ferramentas, self._lentas())
         if ferramentas:
             setup["tools"] = ferramentas
         return setup
+
+    def _lentas(self) -> frozenset:
+        from agente import config
+
+        return FERRAMENTAS_LENTAS if getattr(config, "VOICE_LIVE_NAO_BLOQUEANTE", True) else frozenset()
 
     def _receber(self) -> bool:
         """Processa mensagens até a conexão fechar. True = fechou avisando (goAway)."""
@@ -390,6 +409,10 @@ class SessaoLive:
                 self._retomar = atualizacao["newHandle"]
             if "toolCall" in msg:
                 self._pedido_de_ferramentas(msg["toolCall"].get("functionCalls") or [])
+            if "toolCallCancellation" in msg:
+                # Ele interrompeu: a ação lenta já não interessa, a resposta não vai.
+                with self._acoes_trava:
+                    self._canceladas.update(msg["toolCallCancellation"].get("ids") or [])
             if "serverContent" in msg:
                 self._conteudo(msg["serverContent"])
             self._vigiar()
@@ -551,13 +574,21 @@ class SessaoLive:
     # -- ferramentas -----------------------------------------------------------------
     def _pedido_de_ferramentas(self, chamadas: list[dict]) -> None:
         self._entregar_fala_do_usuario()
+        lentas = self._lentas()
+        rapidas = [c for c in chamadas if c.get("name") not in lentas]
+        demoradas = [c for c in chamadas if c.get("name") in lentas]
+        # "pensando" também nas lentas: se ela falar enquanto rodam, vira "falando".
         self._mudar_estado("pensando")
-        with self._acoes_trava:
-            self._acoes_rodando += 1
-        # Em outra thread: a confirmação na tela pode levar até 30 s, e a
-        # recepção não pode parar (o servidor manda pings e outras mensagens).
-        t = threading.Thread(target=self._rodar_ferramentas, args=(chamadas,), name="metis-live-acao", daemon=True)
-        t.start()
+        # Rápidas e lentas respondem separadas: uma lenta não segura a resposta
+        # que o Gemini está esperando. Cada grupo numa thread: a confirmação na
+        # tela pode levar até 30 s, e a recepção não pode parar (pings etc.).
+        for grupo in (rapidas, demoradas):
+            if not grupo:
+                continue
+            with self._acoes_trava:
+                self._acoes_rodando += 1
+            t = threading.Thread(target=self._rodar_ferramentas, args=(grupo,), name="metis-live-acao", daemon=True)
+            t.start()
 
     def _rodar_ferramentas(self, chamadas: list[dict]) -> None:
         try:
@@ -613,7 +644,9 @@ class SessaoLive:
             if imagens:
                 resposta["parts"] = imagens
             respostas.append(resposta)
-        if not self._parar.is_set():
+        with self._acoes_trava:
+            respostas = [r for r in respostas if r["id"] is None or r["id"] not in self._canceladas]
+        if respostas and not self._parar.is_set():
             self._resposta_enviada_em = time.monotonic()
             self._cutucou = False
             self._enviar({"toolResponse": {"functionResponses": respostas}})

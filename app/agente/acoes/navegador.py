@@ -288,6 +288,12 @@ def _vivo(pid: int) -> bool:
         return False
 
 
+def esta_aberto() -> bool:
+    """O Firefox da Metis está rodando?"""
+    estado = _ler_estado()
+    return bool(estado.get("pid") and _vivo(estado["pid"]))
+
+
 def _porta_livre() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))

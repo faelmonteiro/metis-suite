@@ -149,6 +149,10 @@ else:
 
 HYPRLAND_ENABLED = os.getenv("HYPRLAND_INSTANCE_SIGNATURE", "") != ""
 
+# Gemini Live: ferramentas lentas sem prender a conversa (ela fala "já vou ver"
+# enquanto rodam). 0 desliga, se o modelo se comportar mal com isso.
+VOICE_LIVE_NAO_BLOQUEANTE = (os.getenv("VOICE_LIVE_NAO_BLOQUEANTE", "1").strip().lower()
+                             not in {"0", "false", "no", "off"})
 _command_tool_raw = os.getenv("ENABLE_COMMAND_TOOL", "1").strip().lower()
 ENABLE_COMMAND_TOOL = _command_tool_raw not in {"0", "false", "no", "off"}
 

@@ -54,10 +54,15 @@ _PASTAS_ORGANIZAR = [
     ("Documentos", TIPOS["documento"]), ("Compactados", TIPOS["compactado"]),
     ("Programas", {".appimage", ".deb", ".rpm", ".exe", ".msi", ".sh", ".pkg.tar.zst"}),
 ]
+# Português e inglês: o modelo às vezes traduz ('documents' abria o LibreOffice
+# Writer e '~/Documents' não existia, a pasta dele é ~/Documentos).
 _APELIDOS = {
     "downloads": "DOWNLOAD", "download": "DOWNLOAD", "baixados": "DOWNLOAD",
-    "documentos": "DOCUMENTS", "area de trabalho": "DESKTOP", "desktop": "DESKTOP",
-    "imagens": "PICTURES", "fotos": "PICTURES", "musicas": "MUSIC", "videos": "VIDEOS",
+    "documentos": "DOCUMENTS", "documento": "DOCUMENTS", "documents": "DOCUMENTS",
+    "area de trabalho": "DESKTOP", "desktop": "DESKTOP",
+    "imagens": "PICTURES", "imagem": "PICTURES", "fotos": "PICTURES", "pictures": "PICTURES",
+    "musicas": "MUSIC", "musica": "MUSIC", "music": "MUSIC",
+    "videos": "VIDEOS", "video": "VIDEOS",
 }
 
 
@@ -96,19 +101,43 @@ def _pasta_xdg(chave: str) -> Path:
                           "PICTURES": "Imagens", "MUSIC": "Músicas", "VIDEOS": "Vídeos"}[chave]
 
 
+def _pasta_padrao(nome: str) -> "tuple[Path, str] | None":
+    """(pasta do sistema, resto) para 'downloads', 'Documents/x', '~/Documents/x'; senão None."""
+    texto = (nome or "").strip().replace("\\", "/")
+    casa = str(Path.home())
+    if texto.startswith("~/"):
+        texto = texto[2:]
+    elif texto.startswith(casa + "/"):
+        texto = texto[len(casa) + 1:]
+    primeiro, _, resto = texto.partition("/")
+    chave = _APELIDOS.get(normalizar(primeiro))
+    if chave is None:
+        return None
+    return _pasta_xdg(chave), resto.strip("/")
+
+
+def pasta_padrao(nome: str) -> "Path | None":
+    """A pasta do sistema (XDG) que o nome quer dizer: 'documents' -> ~/Documentos."""
+    achado = _pasta_padrao(nome)
+    if achado is None:
+        return None
+    base, resto = achado
+    return base / resto if resto else base
+
+
 def pasta(nome: str) -> Path:
     """'downloads', 'área de trabalho', '~/Projetos', 'Documentos/Contas'... -> caminho."""
     nome = (nome or "").strip()
     if not nome or normalizar(nome) in ("casa", "home", "pasta pessoal", "inicio"):
         return Path.home()
-    n = normalizar(nome)
-    if n in _APELIDOS:
-        return _pasta_xdg(_APELIDOS[n])
-    primeiro, _, resto = nome.replace("\\", "/").partition("/")
-    if normalizar(primeiro) in _APELIDOS and resto:
-        return _seguro(_pasta_xdg(_APELIDOS[normalizar(primeiro)]) / resto, pasta=True)
     p = Path(nome).expanduser()
-    return _seguro(p if p.is_absolute() else Path.home() / p, pasta=True)
+    literal = p if p.is_absolute() else Path.home() / p
+    achado = _pasta_padrao(nome)
+    # Caminho escrito ('~/Documents') que existe de verdade vale como está.
+    if achado is not None and not (nome.startswith(("~", "/")) and literal.exists()):
+        base, resto = achado
+        return _seguro(base / resto, pasta=True) if resto else base
+    return _seguro(literal, pasta=True)
 
 
 def _quando(mtime: float) -> str:
