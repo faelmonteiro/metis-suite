@@ -281,7 +281,7 @@ fi
 echo -e "\n${CYAN}⚙️  [4/6] Configurando preferências em ${CONFIG_DIR}...${NC}"
 if [ ! -f "$CONFIG_DIR/config_models.json" ]; then
     cp "$SCRIPT_DIR/config/config_models.default.json" "$CONFIG_DIR/config_models.json"
-    echo -e "${GREEN}  📄 Criado:${NC} $CONFIG_DIR/config_models.json ${GRAY}(100% zerado)${NC}"
+    echo -e "${GREEN}  📄 Criado:${NC} $CONFIG_DIR/config_models.json ${GRAY}(configuração inicial)${NC}"
 else
     echo -e "${GRAY}  ℹ️  Configurações de modelos existentes preservadas.${NC}"
 fi

@@ -23,14 +23,6 @@ BUILTIN_MODELS: Dict[str, List[str]] = {
         "gemini-2.0-flash-lite-preview-02-05",
         "gemini-1.5-flash-8b",
     ],
-    "OpenRouter": [
-        "liquid/lfm-2.5-2.6b:free",
-        "inclusionai/ling-3.0-flash-fin:free",
-        "minimax/minimax-m3:free",
-        "poolside/laguna-s-2.1:free",
-        "google/gemini-2.0-flash-exp:free",
-        "meta-llama/llama-3.2-11b-vision-instruct:free",
-    ],
     "Ollama": [
         "llama3.2-vision:11b",
         "qwen3.5:9b",

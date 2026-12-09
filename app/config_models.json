@@ -22,10 +22,6 @@
       "qwen3.5:4b",
       "llama3.2:3b",
       "qwen2.5-coder:7b"
-    ],
-    "OpenAI": [
-      "gpt-4o-mini",
-      "gpt-4o"
     ]
   },
   "custom_servers": [
@@ -35,13 +31,8 @@
       "base_url": "https://openrouter.ai/api/v1/chat/completions",
       "api_key_env": "OPENROUTER_API_KEY",
       "api_key": "",
-      "modelo_atual": "poolside/laguna-s-2.1:free",
-      "modelos": [
-        "liquid/lfm-2.5-2.6b:free",
-        "inclusionai/ling-3.0-flash-fin:free",
-        "minimax/minimax-m3:free",
-        "poolside/laguna-s-2.1:free"
-      ]
+      "modelo_atual": "",
+      "modelos": []
     }
   ],
   "preferences": {
@@ -49,8 +40,7 @@
       "gemini": "gemini-2.0-flash",
       "groq": "llama-3.3-70b-versatile",
       "nvidia": "meta/llama-3.2-11b-vision-instruct",
-      "ollama": "llama3.2:3b",
-      "openrouter": "poolside/laguna-s-2.1:free"
+      "ollama": "llama3.2:3b"
     },
     "copy_btn_enabled": true,
     "font_family": "default",
