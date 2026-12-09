@@ -19,6 +19,7 @@ import os
 import re
 import unittest
 from pathlib import Path
+from unittest import mock
 
 
 # Precisa vir antes de qualquer import do PyQt6: sem QApplication, QPixmap e
@@ -277,6 +278,15 @@ METODOS_ESPERADOS = frozenset({
 # impressao digital da arvore, e um baseline novo exigiria regenerar os
 # demais (a geometria impressa depende da tela de quem roda). O dialogo de
 # continuacao de passos tem teste proprio, em `test_gui_passos_dialogo.py`.
+# O dialogo de remover lista os modelos do provedor. Lista fixa aqui: o
+# Metis nao traz mais modelos prontos (ficavam desatualizados), e sem ela o
+# baseline seria so "Nenhum modelo salvo".
+MODELOS_GROQ_TESTE = [
+    "qwen/qwen3.8-27b", "openai/gpt-oss-120b", "openai/gpt-oss-20b",
+    "groq/compound", "llama-3.3-70b-versatile", "llama-3.1-8b-instant",
+    "mixtral-8x7b-32768", "gemma2-9b-it",
+]
+
 DIALOGOS = [
     ("ModernApisDialog", lambda w: (w,)),
     ("ModernAgentOptionsDialog", lambda w: (w,)),
@@ -381,7 +391,11 @@ class TestGuiSmoke(unittest.TestCase):
         falhas = []
         for nome, montar_args in DIALOGOS:
             with self.subTest(dialogo=nome):
-                dlg = getattr(g, nome)(*montar_args(self.win))
+                with mock.patch(
+                    "agente.gui.dialogs.providers.obter_modelos_provedor",
+                    return_value=list(MODELOS_GROQ_TESTE),
+                ):
+                    dlg = getattr(g, nome)(*montar_args(self.win))
                 try:
                     dlg.resize(dlg.width(), dlg.height())
                     dlg.show()

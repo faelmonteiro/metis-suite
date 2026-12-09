@@ -7,22 +7,8 @@ from typing import Dict, List, Any
 
 # Modelos builtin por provedor (canônicos)
 BUILTIN_MODELS: Dict[str, List[str]] = {
-    "NVIDIA": [
-        "meta/llama-3.2-11b-vision-instruct",
-        "meta/llama-3.2-90b-vision-instruct",
-        "deepseek-ai/deepseek-r1",
-        "meta/llama-3.1-70b-instruct",
-        "meta/llama-3.1-8b-instruct",
-        "nvidia/nemotron-3-ultra",
-        "google/gemma-2-27b-it",
-    ],
-    "Gemini": [
-        "gemini-2.0-flash",
-        "gemini-1.5-flash",
-        "gemini-1.5-pro",
-        "gemini-2.0-flash-lite-preview-02-05",
-        "gemini-1.5-flash-8b",
-    ],
+    "NVIDIA": [],
+    "Gemini": [],
     "Ollama": [
         "llama3.2-vision:11b",
         "qwen3.5:9b",
@@ -33,16 +19,7 @@ BUILTIN_MODELS: Dict[str, List[str]] = {
         "deepseek-r1:14b",
         "codellama:7b",
     ],
-    "Groq": [
-        "qwen/qwen3.8-27b",
-        "openai/gpt-oss-120b",
-        "openai/gpt-oss-20b",
-        "groq/compound",
-        "llama-3.3-70b-versatile",
-        "llama-3.1-8b-instant",
-        "mixtral-8x7b-32768",
-        "gemma2-9b-it",
-    ],
+    "Groq": [],
 }
 
 

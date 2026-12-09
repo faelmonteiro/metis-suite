@@ -2,20 +2,9 @@
   "active_model": "llama3.2:3b",
   "active_provider": "ollama",
   "builtin_models": {
-    "Gemini": [
-      "gemini-2.0-flash",
-      "gemini-2.0-flash-lite",
-      "gemini-2.5-flash",
-      "gemini-2.5-pro"
-    ],
-    "Groq": [
-      "llama-3.3-70b-versatile",
-      "llama-3.1-8b-instant"
-    ],
-    "NVIDIA": [
-      "meta/llama-3.2-11b-vision-instruct",
-      "meta/llama-3.2-90b-vision-instruct"
-    ],
+    "Gemini": [],
+    "Groq": [],
+    "NVIDIA": [],
     "Ollama": [
       "llama3.2-vision:11b",
       "qwen3.5:9b",
@@ -37,9 +26,6 @@
   ],
   "preferences": {
     "active_models": {
-      "gemini": "gemini-2.0-flash",
-      "groq": "llama-3.3-70b-versatile",
-      "nvidia": "meta/llama-3.2-11b-vision-instruct",
       "ollama": "llama3.2:3b"
     },
     "copy_btn_enabled": true,
