@@ -62,6 +62,26 @@ def _ler_desktop(caminho: Path) -> dict:
     return campos
 
 
+# Primeiro token do Exec que não diz qual é o app.
+_EMBRULHOS = {"env", "sh", "bash", "zsh", "flatpak", "python", "python3", "java", "wine", "snap"}
+
+
+def _comando(execucao: str) -> str:
+    """'code --open-url %U' -> 'code'; 'env A=1 foo' -> 'foo'; 'sh -c ...' -> ''."""
+    import shlex
+
+    try:
+        partes = shlex.split(execucao)
+    except ValueError:
+        partes = execucao.split()
+    for parte in partes:
+        if parte == "env" or ("=" in parte and not parte.startswith("/")):
+            continue
+        nome = Path(parte).name
+        return "" if nome in _EMBRULHOS else normalizar(nome)
+    return ""
+
+
 def _localizado(campos: dict, chave: str) -> list[str]:
     valores = [campos.get(f"{chave}[{idioma}]", "") for idioma in IDIOMAS] + [campos.get(chave, "")]
     return [v for v in valores if v]
@@ -95,6 +115,7 @@ def listar_apps() -> dict[str, dict]:
                 "nome": nomes[0] if nomes else app_id,
                 "termos": [normalizar(t) for t in termos],
                 "tipos": list(tipos),
+                "comando": _comando(campos["Exec"]),
             }
     return {k: v for k, v in apps.items() if v}
 
@@ -108,7 +129,9 @@ def achar_app(nome: str, apps: dict | None = None) -> tuple[str, str] | None:
     melhor, nota_melhor = None, 0.0
     for app_id, info in apps.items():
         nome_norm = normalizar(info["nome"])
-        if alvo in info.get("tipos", ()):  # "terminal" -> o emulador de terminal
+        if alvo in info.get("tipos", ()) or alvo == info.get("comando"):
+            # "terminal" -> o emulador de terminal; "code" -> o VS Code (comando dele),
+            # na frente do Kate, que só tem "code" como palavra-chave.
             nota = 0.95
             if nota > nota_melhor:
                 melhor, nota_melhor = (app_id, info["nome"]), nota
@@ -147,14 +170,44 @@ def pasta_conhecida(alvo: str) -> "str | None":
         return None
 
 
+# Sites que as pessoas pedem pelo nome. Um app que só tem o nome do site como
+# palavra-chave (o Shotwell tem "youtube") não pode roubar o pedido.
+SITES = {
+    "youtube": "https://www.youtube.com", "gmail": "https://mail.google.com",
+    "google": "https://www.google.com", "github": "https://github.com",
+    "netflix": "https://www.netflix.com", "instagram": "https://www.instagram.com",
+    "facebook": "https://www.facebook.com", "twitter": "https://x.com",
+    "reddit": "https://www.reddit.com", "wikipedia": "https://pt.wikipedia.org",
+    "twitch": "https://www.twitch.tv", "chatgpt": "https://chatgpt.com",
+    "whatsapp": "https://web.whatsapp.com", "whatsapp web": "https://web.whatsapp.com",
+    "spotify": "https://open.spotify.com", "linkedin": "https://www.linkedin.com",
+    "google drive": "https://drive.google.com", "drive": "https://drive.google.com",
+    "mercado livre": "https://www.mercadolivre.com.br", "amazon": "https://www.amazon.com.br",
+    "tiktok": "https://www.tiktok.com", "outlook": "https://outlook.live.com",
+}
+
+
+def _casou_forte(nome: str, app: tuple[str, str], apps: dict) -> bool:
+    """O app foi achado pelo NOME, pelo tipo ou pelo comando (não só por palavra-chave)?"""
+    alvo, info = normalizar(nome), apps.get(app[0], {})
+    return (alvo == normalizar(app[1]) or alvo in info.get("tipos", ())
+            or alvo == info.get("comando") or alvo == normalizar(Path(app[0]).stem.split(".")[-1]))
+
+
 def abrir_app(nome: str) -> str:
-    app = achar_app(nome)
-    # Pasta conhecida vence app achado por palavra-chave: 'downloads' casava com o
-    # Motrix ("download manager"), 'documentos' com o Okular, 'imagens' com o
-    # Shotwell. Só o app cujo NOME é exatamente o pedido ('Vídeos' do GNOME) vence.
-    pasta = pasta_conhecida(nome)
-    if pasta is not None and (app is None or normalizar(app[1]) != normalizar(nome)):
-        return abrir_endereco(endereco=pasta)
+    lista = listar_apps()
+    app = achar_app(nome, lista)
+    forte = app is not None and _casou_forte(nome, app, lista)
+    # Pasta ou site conhecido vence app achado só por palavra-chave: 'downloads'
+    # casava com o Motrix ("download manager"), 'documentos' com o Okular,
+    # 'youtube' com o Shotwell. App pelo nome ('Vídeos' do GNOME, 'Discord') vence.
+    if not forte:
+        pasta = pasta_conhecida(nome)
+        if pasta is not None:
+            return abrir_endereco(endereco=pasta)
+        site = SITES.get(normalizar(nome))
+        if site:
+            return abrir_endereco(endereco=site)
     if app is None:
         raise ErroDeAcao(f"não achei nenhum app instalado chamado '{nome}'")
     app_id, nome_app = app

@@ -246,6 +246,34 @@ class TestApps(unittest.TestCase):
         _, comando = self._abrir("vídeos")
         self.assertEqual(comando, ["gtk-launch", "totem"])
 
+    def test_comando_do_atalho(self):
+        self.assertEqual(apps._comando("code --open-url %U"), "code")
+        self.assertEqual(apps._comando('"/opt/x/bin/Foo" %F'), "foo")
+        self.assertEqual(apps._comando("env GDK_BACKEND=x11 kate -b %U"), "kate")
+        self.assertEqual(apps._comando('sh -c "$HOME/.local/bin/metis gui"'), "")
+        self.assertEqual(apps._comando("flatpak run com.x.Y"), "")
+
+    APPS_SITES = {
+        "code.desktop": {"nome": "Visual Studio Code", "termos": ["visual studio code", "vscode"],
+                         "tipos": [], "comando": "code"},
+        "kate.desktop": {"nome": "Kate", "termos": ["kate", "code", "editor"], "tipos": [], "comando": "kate"},
+        "shotwell.desktop": {"nome": "Shotwell", "termos": ["shotwell", "photos", "youtube"], "tipos": []},
+        "discord.desktop": {"nome": "Discord", "termos": ["discord"], "tipos": [], "comando": "discord"},
+    }
+
+    def _lancado(self, nome):
+        with mock.patch.object(apps, "listar_apps", return_value=self.APPS_SITES), \
+             mock.patch.object(apps, "lancar") as lancar:
+            apps.abrir_app(nome)
+        return lancar.call_args.args[0]
+
+    def test_comando_vence_palavra_chave(self):
+        self.assertEqual(self._lancado("code"), ["gtk-launch", "code"])  # não o Kate
+
+    def test_site_conhecido_vence_palavra_chave_mas_nao_o_app_pelo_nome(self):
+        self.assertEqual(self._lancado("youtube"), ["xdg-open", "https://www.youtube.com"])  # não o Shotwell
+        self.assertEqual(self._lancado("discord"), ["gtk-launch", "discord"])  # app de verdade
+
     def test_pasta_conhecida_so_para_apelidos(self):
         self.assertIsNone(apps.pasta_conhecida("motrix"))
         self.assertIsNone(apps.pasta_conhecida("gerenciador de arquivos"))
