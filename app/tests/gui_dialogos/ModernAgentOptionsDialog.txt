@@ -8,8 +8,8 @@ QLabel||ModernAgentOptionsDialog:|PyQt6.QtCore.QRect(54, 42, 485, 17)|True|True|
 QFrame||ModernAgentOptionsDialog:|PyQt6.QtCore.QRect(20, 71, 680, 1)|True|True||background-color: #162234;||||
 QScrollArea||ModernAgentOptionsDialog:|PyQt6.QtCore.QRect(20, 84, 680, 371)|True|True||||||
 QWidget|qt_scrollarea_viewport|QScrollArea:|PyQt6.QtCore.QRect(0, 0, 673, 371)|True|True||||||
-QWidget||QWidget:qt_scrollarea_viewport|PyQt6.QtCore.QRect(0, 0, 673, 633)|True|True||||||
-QVBoxLayout||QWidget:|PyQt6.QtCore.QRect(0, 0, 673, 633)||True||||||
+QWidget||QWidget:qt_scrollarea_viewport|PyQt6.QtCore.QRect(0, 0, 673, 1153)|True|True||||||
+QVBoxLayout||QWidget:|PyQt6.QtCore.QRect(0, 0, 673, 1153)||True||||||
 QFrame||QWidget:|PyQt6.QtCore.QRect(0, 0, 673, 222)|True|True|||||ApiCard|
 QVBoxLayout||QFrame:|PyQt6.QtCore.QRect(1, 1, 671, 220)||True||||||
 QHBoxLayout||QVBoxLayout:|PyQt6.QtCore.QRect(15, 178, 643, 31)||True||||||
@@ -85,6 +85,110 @@ QHBoxLayout||QVBoxLayout:|PyQt6.QtCore.QRect(15, 38, 643, 31)||True||||||
 QLabel||QFrame:|PyQt6.QtCore.QRect(15, 13, 643, 17)|True|True|📜  MEMÓRIA & CONTEXTO DA CONVERSA|color: #f0a85d; background: transparent;||||
 QLabel||QFrame:|PyQt6.QtCore.QRect(15, 38, 240, 31)|True|True|Mensagens mantidas na memória ativa:|color: #cbd5e1; background: transparent;||||
 QComboBox||QFrame:|PyQt6.QtCore.QRect(263, 38, 395, 31)|True|True||||||
+QStandardItemModel||QComboBox:|||||||||
+QFrame||QComboBox:|PyQt6.QtCore.QRect(0, 0, 100, 30)|False|True||||||
+QBoxLayout||QFrame:|PyQt6.QtCore.QRect()||True||||||
+QListView||QFrame:|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True||||||
+QWidget|qt_scrollarea_viewport|QListView:|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True||||||
+QWidget|qt_scrollarea_hcontainer|QListView:|PyQt6.QtCore.QRect(0, 0, 100, 30)|False|True||||||
+QScrollBar||QWidget:qt_scrollarea_hcontainer|PyQt6.QtCore.QRect(0, 0, 100, 30)|False|True||||||
+QBoxLayout||QWidget:qt_scrollarea_hcontainer|PyQt6.QtCore.QRect()||True||||||
+QWidget|qt_scrollarea_vcontainer|QListView:|PyQt6.QtCore.QRect(0, 0, 100, 30)|False|True||||||
+QScrollBar||QWidget:qt_scrollarea_vcontainer|PyQt6.QtCore.QRect(0, 0, 100, 30)|False|True||||||
+QBoxLayout||QWidget:qt_scrollarea_vcontainer|PyQt6.QtCore.QRect()||True||||||
+QStyledItemDelegate||QListView:|||||||||
+QItemSelectionModel||QListView:|||||||||
+QStyledItemDelegate||QListView:|||||||||
+QItemDelegate||QListView:|||||||||
+QFrame||QWidget:|PyQt6.QtCore.QRect(0, 645, 673, 193)|True|True|||||ApiCard|
+QVBoxLayout||QFrame:|PyQt6.QtCore.QRect()||True||||||
+QHBoxLayout||QVBoxLayout:|PyQt6.QtCore.QRect(15, 126, 643, 31)||True||||||
+QLabel||QFrame:|PyQt6.QtCore.QRect(15, 13, 643, 17)|True|True|🔌  CONEXÕES MCP (SERVIÇOS DE FORA)|color: #f0a85d; background: transparent;||||
+QCheckBox||QFrame:|PyQt6.QtCore.QRect(15, 38, 643, 19)|True|True|Ligar conexões MCP (MCP_ATIVO)|color: #fad094; font-size: 11px; font-weight: bold;||||
+QLabel||QFrame:|PyQt6.QtCore.QRect(15, 65, 643, 30)|True|True|Dá ao Metis as ferramentas de serviços como agenda, GitHub ou Notion. Cada servidor ligado aumenta o que vai ao modelo a cada pedido: deixe ligados só os que você usa.|color: #64748b; background: transparent; padding-left: 20px;||||
+QLabel||QFrame:|PyQt6.QtCore.QRect(15, 103, 643, 15)|True|True|Nenhum servidor ainda. Use “Editar servidores” para adicionar.|color: #94a3b8; background: transparent; padding-left: 20px;||||
+QPushButton||QFrame:|PyQt6.QtCore.QRect(15, 126, 186, 31)|True|True|📝 Editar servidores (mcp.json)||||SecondaryBtn|
+QLabel||QFrame:|PyQt6.QtCore.QRect(15, 165, 643, 15)|True|True|Depois de editar o arquivo, feche e abra esta janela para ver a lista nova.|color: #64748b; background: transparent;||||
+QFrame||QWidget:|PyQt6.QtCore.QRect(0, 850, 673, 303)|True|True|||||ApiCard|
+QVBoxLayout||QFrame:|PyQt6.QtCore.QRect(1, 1, 671, 301)||True||||||
+QHBoxLayout||QVBoxLayout:|PyQt6.QtCore.QRect(15, 103, 643, 31)||True||||||
+QHBoxLayout||QVBoxLayout:|PyQt6.QtCore.QRect(15, 142, 643, 31)||True||||||
+QHBoxLayout||QVBoxLayout:|PyQt6.QtCore.QRect(15, 181, 643, 31)||True||||||
+QHBoxLayout||QVBoxLayout:|PyQt6.QtCore.QRect(15, 220, 643, 31)||True||||||
+QHBoxLayout||QVBoxLayout:|PyQt6.QtCore.QRect(15, 259, 643, 31)||True||||||
+QLabel||QFrame:|PyQt6.QtCore.QRect(15, 13, 643, 17)|True|True|🧑‍🔬  SUB-AGENTES (ESPECIALISTAS)|color: #f0a85d; background: transparent;||||
+QCheckBox||QFrame:|PyQt6.QtCore.QRect(15, 38, 643, 19)|True|True|Ligar sub-agentes (SUBAGENTES_ATIVO)|color: #fad094; font-size: 11px; font-weight: bold;||||
+QLabel||QFrame:|PyQt6.QtCore.QRect(15, 65, 643, 30)|True|True|A Metis passa trabalhos pesados a um especialista e conta a resposta. Cada um pode usar outro modelo (um mais forte para código, por exemplo). Rodam na hora, enquanto você espera.|color: #64748b; background: transparent; padding-left: 20px;||||
+QCheckBox||QFrame:|PyQt6.QtCore.QRect(15, 109, 150, 19)|True|True|Programador|color: #cbd5e1; font-size: 11px; padding-left: 20px;|explicar, planejar, revisar ou depurar código e erros de programa|||
+QComboBox||QFrame:|PyQt6.QtCore.QRect(173, 103, 485, 31)|True|True||||||
+QStandardItemModel||QComboBox:|||||||||
+QFrame||QComboBox:|PyQt6.QtCore.QRect(0, 0, 100, 30)|False|True||||||
+QBoxLayout||QFrame:|PyQt6.QtCore.QRect()||True||||||
+QListView||QFrame:|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True||||||
+QWidget|qt_scrollarea_viewport|QListView:|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True||||||
+QWidget|qt_scrollarea_hcontainer|QListView:|PyQt6.QtCore.QRect(0, 0, 100, 30)|False|True||||||
+QScrollBar||QWidget:qt_scrollarea_hcontainer|PyQt6.QtCore.QRect(0, 0, 100, 30)|False|True||||||
+QBoxLayout||QWidget:qt_scrollarea_hcontainer|PyQt6.QtCore.QRect()||True||||||
+QWidget|qt_scrollarea_vcontainer|QListView:|PyQt6.QtCore.QRect(0, 0, 100, 30)|False|True||||||
+QScrollBar||QWidget:qt_scrollarea_vcontainer|PyQt6.QtCore.QRect(0, 0, 100, 30)|False|True||||||
+QBoxLayout||QWidget:qt_scrollarea_vcontainer|PyQt6.QtCore.QRect()||True||||||
+QStyledItemDelegate||QListView:|||||||||
+QItemSelectionModel||QListView:|||||||||
+QStyledItemDelegate||QListView:|||||||||
+QItemDelegate||QListView:|||||||||
+QCheckBox||QFrame:|PyQt6.QtCore.QRect(15, 148, 150, 19)|True|True|Pesquisador|color: #cbd5e1; font-size: 11px; padding-left: 20px;|pesquisar um assunto na internet agora e responder com fontes|||
+QComboBox||QFrame:|PyQt6.QtCore.QRect(173, 142, 485, 31)|True|True||||||
+QStandardItemModel||QComboBox:|||||||||
+QFrame||QComboBox:|PyQt6.QtCore.QRect(0, 0, 100, 30)|False|True||||||
+QBoxLayout||QFrame:|PyQt6.QtCore.QRect()||True||||||
+QListView||QFrame:|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True||||||
+QWidget|qt_scrollarea_viewport|QListView:|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True||||||
+QWidget|qt_scrollarea_hcontainer|QListView:|PyQt6.QtCore.QRect(0, 0, 100, 30)|False|True||||||
+QScrollBar||QWidget:qt_scrollarea_hcontainer|PyQt6.QtCore.QRect(0, 0, 100, 30)|False|True||||||
+QBoxLayout||QWidget:qt_scrollarea_hcontainer|PyQt6.QtCore.QRect()||True||||||
+QWidget|qt_scrollarea_vcontainer|QListView:|PyQt6.QtCore.QRect(0, 0, 100, 30)|False|True||||||
+QScrollBar||QWidget:qt_scrollarea_vcontainer|PyQt6.QtCore.QRect(0, 0, 100, 30)|False|True||||||
+QBoxLayout||QWidget:qt_scrollarea_vcontainer|PyQt6.QtCore.QRect()||True||||||
+QStyledItemDelegate||QListView:|||||||||
+QItemSelectionModel||QListView:|||||||||
+QStyledItemDelegate||QListView:|||||||||
+QItemDelegate||QListView:|||||||||
+QCheckBox||QFrame:|PyQt6.QtCore.QRect(15, 187, 150, 19)|True|True|Escritor|color: #cbd5e1; font-size: 11px; padding-left: 20px;|escrever ou reescrever textos, e-mails, mensagens e posts|||
+QComboBox||QFrame:|PyQt6.QtCore.QRect(173, 181, 485, 31)|True|True||||||
+QStandardItemModel||QComboBox:|||||||||
+QFrame||QComboBox:|PyQt6.QtCore.QRect(0, 0, 100, 30)|False|True||||||
+QBoxLayout||QFrame:|PyQt6.QtCore.QRect()||True||||||
+QListView||QFrame:|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True||||||
+QWidget|qt_scrollarea_viewport|QListView:|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True||||||
+QWidget|qt_scrollarea_hcontainer|QListView:|PyQt6.QtCore.QRect(0, 0, 100, 30)|False|True||||||
+QScrollBar||QWidget:qt_scrollarea_hcontainer|PyQt6.QtCore.QRect(0, 0, 100, 30)|False|True||||||
+QBoxLayout||QWidget:qt_scrollarea_hcontainer|PyQt6.QtCore.QRect()||True||||||
+QWidget|qt_scrollarea_vcontainer|QListView:|PyQt6.QtCore.QRect(0, 0, 100, 30)|False|True||||||
+QScrollBar||QWidget:qt_scrollarea_vcontainer|PyQt6.QtCore.QRect(0, 0, 100, 30)|False|True||||||
+QBoxLayout||QWidget:qt_scrollarea_vcontainer|PyQt6.QtCore.QRect()||True||||||
+QStyledItemDelegate||QListView:|||||||||
+QItemSelectionModel||QListView:|||||||||
+QStyledItemDelegate||QListView:|||||||||
+QItemDelegate||QListView:|||||||||
+QCheckBox||QFrame:|PyQt6.QtCore.QRect(15, 226, 150, 19)|True|True|Revisor|color: #cbd5e1; font-size: 11px; padding-left: 20px;|revisar um texto ou código e apontar erros com a correção|||
+QComboBox||QFrame:|PyQt6.QtCore.QRect(173, 220, 485, 31)|True|True||||||
+QStandardItemModel||QComboBox:|||||||||
+QFrame||QComboBox:|PyQt6.QtCore.QRect(0, 0, 100, 30)|False|True||||||
+QBoxLayout||QFrame:|PyQt6.QtCore.QRect()||True||||||
+QListView||QFrame:|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True||||||
+QWidget|qt_scrollarea_viewport|QListView:|PyQt6.QtCore.QRect(0, 0, 640, 480)|False|True||||||
+QWidget|qt_scrollarea_hcontainer|QListView:|PyQt6.QtCore.QRect(0, 0, 100, 30)|False|True||||||
+QScrollBar||QWidget:qt_scrollarea_hcontainer|PyQt6.QtCore.QRect(0, 0, 100, 30)|False|True||||||
+QBoxLayout||QWidget:qt_scrollarea_hcontainer|PyQt6.QtCore.QRect()||True||||||
+QWidget|qt_scrollarea_vcontainer|QListView:|PyQt6.QtCore.QRect(0, 0, 100, 30)|False|True||||||
+QScrollBar||QWidget:qt_scrollarea_vcontainer|PyQt6.QtCore.QRect(0, 0, 100, 30)|False|True||||||
+QBoxLayout||QWidget:qt_scrollarea_vcontainer|PyQt6.QtCore.QRect()||True||||||
+QStyledItemDelegate||QListView:|||||||||
+QItemSelectionModel||QListView:|||||||||
+QStyledItemDelegate||QListView:|||||||||
+QItemDelegate||QListView:|||||||||
+QCheckBox||QFrame:|PyQt6.QtCore.QRect(15, 265, 150, 19)|True|True|Planejador|color: #cbd5e1; font-size: 11px; padding-left: 20px;|quebrar um objetivo grande em passos práticos, com ordem e prazos|||
+QComboBox||QFrame:|PyQt6.QtCore.QRect(173, 259, 485, 31)|True|True||||||
 QStandardItemModel||QComboBox:|||||||||
 QFrame||QComboBox:|PyQt6.QtCore.QRect(0, 0, 100, 30)|False|True||||||
 QBoxLayout||QFrame:|PyQt6.QtCore.QRect()||True||||||

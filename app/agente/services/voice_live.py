@@ -375,7 +375,11 @@ class SessaoLive:
     def _lentas(self) -> frozenset:
         from agente import config
 
-        return FERRAMENTAS_LENTAS if getattr(config, "VOICE_LIVE_NAO_BLOQUEANTE", True) else frozenset()
+        if not getattr(config, "VOICE_LIVE_NAO_BLOQUEANTE", True):
+            return frozenset()
+        # Conexões MCP e especialistas vão a outro programa ou modelo: lentas também.
+        mcp = {f.get("function", f).get("name", "") for f in self.ferramentas or []}
+        return FERRAMENTAS_LENTAS | {n for n in mcp if n.startswith("mcp_") or n == "chamar_especialista"}
 
     def _receber(self) -> bool:
         """Processa mensagens até a conexão fechar. True = fechou avisando (goAway)."""

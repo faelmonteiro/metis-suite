@@ -58,12 +58,38 @@ def grandes() -> dict[str, dict]:
     return _grandes_cache
 
 
+def conexoes() -> dict[str, dict]:
+    """Ferramentas de fora do pacote, cada uma com a sua chave nas Opções do Agente:
+    servidores MCP (`agente.conexoes`, MCP_ATIVO) e sub-agentes
+    (`agente.especialistas`, SUBAGENTES_ATIVO). Vazio com as duas desligadas."""
+    from agente import config
+
+    extras: dict[str, dict] = {}
+    if getattr(config, "SUBAGENTES_ATIVO", False):
+        try:
+            from agente import especialistas
+
+            extras.update(especialistas.acoes())
+        except Exception:  # noqa: BLE001
+            logger.exception("Especialistas falharam")
+    if getattr(config, "MCP_ATIVO", False):
+        try:
+            from agente import conexoes as mcp
+
+            extras.update(mcp.acoes())
+        except Exception:  # noqa: BLE001
+            logger.exception("Conexões MCP falharam")
+    return extras
+
+
 def _lista(usar_grandes: bool) -> dict[str, dict]:
-    return grandes() if usar_grandes else carregar()
+    base = grandes() if usar_grandes else carregar()
+    extras = conexoes()
+    return {**base, **extras} if extras else base
 
 
 def existe(nome: str) -> bool:
-    return nome in carregar() or nome in grandes()
+    return nome in carregar() or nome in grandes() or nome in conexoes()
 
 
 def declaracoes_openai(nomes: "set[str] | None" = None, usar_grandes: bool = False) -> list[dict]:
@@ -173,10 +199,25 @@ def _grupos_de(acao: dict) -> set[str]:
     return acao.get("_grupos") or {acao.get("_modulo")}
 
 
+def _grupos_mcp(texto: str, catalogo: dict[str, dict]) -> set[str]:
+    """Servidores MCP deste pedido: os sem "palavras" sempre; os com, se citadas."""
+    from agente.acoes.base import normalizar
+
+    palavras = set(normalizar(texto).split())
+    grupos = set()
+    for acao in catalogo.values():
+        if acao.get("_modulo") != "mcp":
+            continue
+        chaves = normalizar(acao.get("_palavras") or "").replace(",", " ").split()
+        if not chaves or any(_casa(p, c) for p in palavras for c in chaves):
+            grupos |= _grupos_de(acao)
+    return grupos
+
+
 def escolher(texto: str, usadas: "set[str] | None" = None, usar_grandes: bool = False) -> list[dict]:
     """Declarações para este pedido: grupos citados + grupos das ações usadas há pouco + SEMPRE."""
     catalogo = _lista(usar_grandes)
-    grupos = grupos_do_pedido(texto) | SEMPRE
+    grupos = grupos_do_pedido(texto) | SEMPRE | {"especialistas"} | _grupos_mcp(texto, catalogo)
     for n in usadas or ():
         if n in catalogo:
             grupos |= _grupos_de(catalogo[n])
@@ -195,6 +236,8 @@ def executar(nome: str, args: dict) -> str:
     # Uma grande com o nome de uma pequena (ler_arquivo, escrever_arquivo) aceita
     # tudo o que a pequena aceita: vale ela. Nomes antigos seguem valendo.
     acao = grandes().get(nome) or carregar().get(nome)
+    if acao is None and (nome.startswith("mcp_") or nome == "chamar_especialista"):
+        acao = conexoes().get(nome)
     if acao is None:
         return f"Erro: não existe a ação '{nome}'."
     try:

@@ -153,6 +153,10 @@ HYPRLAND_ENABLED = os.getenv("HYPRLAND_INSTANCE_SIGNATURE", "") != ""
 # enquanto rodam). 0 desliga, se o modelo se comportar mal com isso.
 VOICE_LIVE_NAO_BLOQUEANTE = (os.getenv("VOICE_LIVE_NAO_BLOQUEANTE", "1").strip().lower()
                              not in {"0", "false", "no", "off"})
+# Conexões MCP (agente/conexoes.py, servidores em ~/.config/metis/mcp.json).
+MCP_ATIVO = os.getenv("MCP_ATIVO", "0").strip().lower() in {"1", "true", "yes", "on"}
+# Sub-agentes (agente/especialistas.py): especialistas com modelo próprio.
+SUBAGENTES_ATIVO = os.getenv("SUBAGENTES_ATIVO", "0").strip().lower() in {"1", "true", "yes", "on"}
 _command_tool_raw = os.getenv("ENABLE_COMMAND_TOOL", "1").strip().lower()
 ENABLE_COMMAND_TOOL = _command_tool_raw not in {"0", "false", "no", "off"}
 

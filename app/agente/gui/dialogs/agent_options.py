@@ -69,6 +69,8 @@ class ModernAgentOptionsDialog(QDialog):
         c_layout.addWidget(self._build_tools_card())
         c_layout.addWidget(self._build_web_card())
         c_layout.addWidget(self._build_memory_card())
+        c_layout.addWidget(self._build_mcp_card())
+        c_layout.addWidget(self._build_especialistas_card())
 
         scroll.setWidget(container)
         root.addWidget(scroll, 1)
@@ -297,6 +299,132 @@ class ModernAgentOptionsDialog(QDialog):
 
         return card_mem
 
+    def _build_mcp_card(self):
+        """SEÇÃO 5: conexões MCP (liga tudo e cada servidor do mcp.json)."""
+        from agente import conexoes
+
+        card = QFrame()
+        card.setProperty("class", "ApiCard")
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(14, 12, 14, 12)
+        lay.setSpacing(8)
+
+        titulo = QLabel("🔌  CONEXÕES MCP (SERVIÇOS DE FORA)")
+        titulo.setFont(QFont("Sans Serif", 9, QFont.Weight.Bold))
+        titulo.setStyleSheet("color: #f0a85d; background: transparent;")
+        lay.addWidget(titulo)
+
+        self.chk_mcp = QCheckBox("Ligar conexões MCP (MCP_ATIVO)")
+        self.chk_mcp.setChecked(bool(getattr(config, "MCP_ATIVO", False)))
+        self.chk_mcp.setStyleSheet("color: #fad094; font-size: 11px; font-weight: bold;")
+        lay.addWidget(self.chk_mcp)
+
+        dica = QLabel("Dá ao Metis as ferramentas de serviços como agenda, GitHub ou Notion. "
+                      "Cada servidor ligado aumenta o que vai ao modelo a cada pedido: "
+                      "deixe ligados só os que você usa.")
+        dica.setFont(QFont("Sans Serif", 8))
+        dica.setStyleSheet("color: #64748b; background: transparent; padding-left: 20px;")
+        dica.setWordWrap(True)
+        lay.addWidget(dica)
+
+        self.chks_servidores_mcp = {}
+        servidores = conexoes.ler_config()
+        for nome, cfg in servidores.items():
+            chk = QCheckBox(f"{nome}  —  {cfg.get('command', '?')}")
+            chk.setChecked(conexoes.ligado(cfg))
+            chk.setStyleSheet("color: #cbd5e1; font-size: 11px; padding-left: 20px;")
+            lay.addWidget(chk)
+            self.chks_servidores_mcp[nome] = chk
+        if not servidores:
+            vazio = QLabel("Nenhum servidor ainda. Use “Editar servidores” para adicionar.")
+            vazio.setFont(QFont("Sans Serif", 8))
+            vazio.setStyleSheet("color: #94a3b8; background: transparent; padding-left: 20px;")
+            lay.addWidget(vazio)
+
+        linha = QHBoxLayout()
+        btn_editar = QPushButton("📝 Editar servidores (mcp.json)")
+        btn_editar.setProperty("class", "SecondaryBtn")
+        btn_editar.clicked.connect(self._editar_servidores_mcp)
+        linha.addWidget(btn_editar)
+        linha.addStretch()
+        lay.addLayout(linha)
+
+        dica2 = QLabel("Depois de editar o arquivo, feche e abra esta janela para ver a lista nova.")
+        dica2.setFont(QFont("Sans Serif", 8))
+        dica2.setStyleSheet("color: #64748b; background: transparent;")
+        dica2.setWordWrap(True)
+        lay.addWidget(dica2)
+
+        return card
+
+    def _build_especialistas_card(self):
+        """SEÇÃO 6: sub-agentes (especialistas), cada um com seu modelo."""
+        from agente import especialistas
+
+        card = QFrame()
+        card.setProperty("class", "ApiCard")
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(14, 12, 14, 12)
+        lay.setSpacing(8)
+
+        titulo = QLabel("🧑‍🔬  SUB-AGENTES (ESPECIALISTAS)")
+        titulo.setFont(QFont("Sans Serif", 9, QFont.Weight.Bold))
+        titulo.setStyleSheet("color: #f0a85d; background: transparent;")
+        lay.addWidget(titulo)
+
+        self.chk_subagentes = QCheckBox("Ligar sub-agentes (SUBAGENTES_ATIVO)")
+        self.chk_subagentes.setChecked(bool(getattr(config, "SUBAGENTES_ATIVO", False)))
+        self.chk_subagentes.setStyleSheet("color: #fad094; font-size: 11px; font-weight: bold;")
+        lay.addWidget(self.chk_subagentes)
+
+        dica = QLabel("A Metis passa trabalhos pesados a um especialista e conta a resposta. "
+                      "Cada um pode usar outro modelo (um mais forte para código, por exemplo). "
+                      "Rodam na hora, enquanto você espera.")
+        dica.setFont(QFont("Sans Serif", 8))
+        dica.setStyleSheet("color: #64748b; background: transparent; padding-left: 20px;")
+        dica.setWordWrap(True)
+        lay.addWidget(dica)
+
+        opcoes = especialistas.opcoes_de_modelo()
+        self.linhas_especialistas = {}
+        for ident, escolha in especialistas.escolhas().items():
+            info = especialistas.ESPECIALISTAS[ident]
+            linha = QHBoxLayout()
+            chk = QCheckBox(info["nome"])
+            chk.setChecked(escolha["ativo"])
+            chk.setToolTip(info["quando"])
+            chk.setStyleSheet("color: #cbd5e1; font-size: 11px; padding-left: 20px;")
+            chk.setMinimumWidth(150)
+            linha.addWidget(chk)
+            combo = QComboBox()
+            combo.addItem("Mesmo modelo das ações", ("", ""))
+            for rotulo, servidor, modelo in opcoes:
+                combo.addItem(rotulo, (servidor, modelo))
+            atual = (escolha["servidor"], escolha["modelo"])
+            if atual != ("", ""):
+                i = combo.findData(atual)
+                if i < 0:  # modelo salvo que saiu da lista: continua escolhido
+                    combo.addItem(f"{atual[0]} · {atual[1]}", atual)
+                    i = combo.count() - 1
+                combo.setCurrentIndex(i)
+            linha.addWidget(combo, 1)
+            lay.addLayout(linha)
+            self.linhas_especialistas[ident] = (chk, combo)
+
+        return card
+
+    def _editar_servidores_mcp(self):
+        import subprocess
+
+        from agente import conexoes
+
+        arquivo = conexoes.criar_exemplo()
+        try:
+            subprocess.Popen(["xdg-open", str(arquivo)], stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+        except OSError:
+            pass
+
     def _build_footer(self):
         """Cancelar e Salvar, alinhados a direita."""
         f_layout = QHBoxLayout()
@@ -345,8 +473,34 @@ class ModernAgentOptionsDialog(QDialog):
         config.MAX_SEARCH_RESULTS = max_search_val
         config.MAX_HISTORY_MESSAGES = max_mem_val
 
+        self._salvar_mcp()
+        self._salvar_especialistas()
+
         self.options_saved.emit()
         self.accept()
+
+    def _salvar_mcp(self):
+        from agente import conexoes
+
+        mcp_val = "1" if self.chk_mcp.isChecked() else "0"
+        salvar_variavel_env("MCP_ATIVO", mcp_val)
+        config.MCP_ATIVO = (mcp_val == "1")
+        if self.chks_servidores_mcp:
+            conexoes.salvar_ativos({n: c.isChecked() for n, c in self.chks_servidores_mcp.items()})
+        # Fecha os abertos: a próxima conversa abre de novo, já com a escolha nova.
+        conexoes.fechar_todos()
+
+    def _salvar_especialistas(self):
+        from agente import especialistas
+
+        val = "1" if self.chk_subagentes.isChecked() else "0"
+        salvar_variavel_env("SUBAGENTES_ATIVO", val)
+        config.SUBAGENTES_ATIVO = (val == "1")
+        novas = {}
+        for ident, (chk, combo) in self.linhas_especialistas.items():
+            servidor, modelo = combo.currentData() or ("", "")
+            novas[ident] = {"ativo": chk.isChecked(), "servidor": servidor, "modelo": modelo}
+        especialistas.salvar_escolhas(novas)
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key.Key_Escape:
