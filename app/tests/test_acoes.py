@@ -5,6 +5,7 @@
 
 import json
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from agente import acoes
@@ -208,6 +209,47 @@ class TestApps(unittest.TestCase):
              mock.patch.object(apps, "lancar") as lancar:
             self.assertEqual(apps.abrir_app("firefox"), "Abri Firefox.")
         lancar.assert_called_once_with(["gtk-launch", "firefox"])
+
+    # Apps que roubavam o nome de uma pasta pela palavra-chave (visto no PC dele).
+    APPS_PASTAS = {
+        "motrix.desktop": {"nome": "Motrix", "termos": ["motrix", "download manager", "download"], "tipos": []},
+        "okular.desktop": {"nome": "Okular", "termos": ["okular", "visualizador de documentos"], "tipos": []},
+        "totem.desktop": {"nome": "Vídeos", "termos": ["videos", "player"], "tipos": []},
+    }
+
+    def _abrir(self, nome):
+        import tempfile
+
+        from agente.acoes import arquivos
+
+        raiz = Path(tempfile.mkdtemp())
+        self.addCleanup(__import__("shutil").rmtree, raiz)
+
+        def xdg(chave):
+            (raiz / chave).mkdir(exist_ok=True)
+            return raiz / chave
+
+        with mock.patch.object(apps, "listar_apps", return_value=self.APPS_PASTAS), \
+             mock.patch.object(apps, "lancar") as lancar, \
+             mock.patch.object(arquivos, "_pasta_xdg", side_effect=xdg):
+            r = apps.abrir_app(nome)
+        return r, [str(x).replace(str(raiz), "") for x in lancar.call_args.args[0]]
+
+    def test_pasta_conhecida_vence_palavra_chave_de_app(self):
+        for nome, pasta in (("downloads", "/DOWNLOAD"), ("Documentos", "/DOCUMENTS"),
+                            ("pasta de vídeos", "/VIDEOS")):
+            with self.subTest(nome=nome):
+                _, comando = self._abrir(nome)
+                self.assertEqual(comando, ["xdg-open", pasta])
+
+    def test_app_com_o_nome_exato_ainda_vence(self):
+        _, comando = self._abrir("vídeos")
+        self.assertEqual(comando, ["gtk-launch", "totem"])
+
+    def test_pasta_conhecida_so_para_apelidos(self):
+        self.assertIsNone(apps.pasta_conhecida("motrix"))
+        self.assertIsNone(apps.pasta_conhecida("gerenciador de arquivos"))
+        self.assertEqual(apps.pasta_conhecida("pasta pessoal"), str(Path.home()))
 
     def test_abrir_endereco(self):
         with mock.patch.object(apps, "lancar") as lancar:

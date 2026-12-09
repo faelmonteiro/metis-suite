@@ -127,8 +127,34 @@ def achar_app(nome: str, apps: dict | None = None) -> tuple[str, str] | None:
     return melhor if nota_melhor >= 0.55 else None
 
 
+_PREFIXO_PASTA = re.compile(r"^(?:a\s+|minha\s+)?pasta\s+(?:de\s+|do\s+|da\s+|dos\s+|das\s+)?", re.I)
+_CASA = ("casa", "home", "pasta pessoal", "inicio", "minha pasta pessoal")
+
+
+def pasta_conhecida(alvo: str) -> "str | None":
+    """'downloads', 'pasta de documentos', 'Documentos/Contas', 'pasta pessoal' -> caminho; senão None."""
+    from agente.acoes import arquivos
+
+    texto = (alvo or "").strip()
+    if normalizar(texto) in _CASA:
+        return str(Path.home())
+    texto = _PREFIXO_PASTA.sub("", texto).strip()
+    if normalizar(texto.replace("\\", "/").split("/")[0]) not in arquivos._APELIDOS:
+        return None
+    try:
+        return str(arquivos.pasta(texto))
+    except ErroDeAcao:
+        return None
+
+
 def abrir_app(nome: str) -> str:
     app = achar_app(nome)
+    # Pasta conhecida vence app achado por palavra-chave: 'downloads' casava com o
+    # Motrix ("download manager"), 'documentos' com o Okular, 'imagens' com o
+    # Shotwell. Só o app cujo NOME é exatamente o pedido ('Vídeos' do GNOME) vence.
+    pasta = pasta_conhecida(nome)
+    if pasta is not None and (app is None or normalizar(app[1]) != normalizar(nome)):
+        return abrir_endereco(endereco=pasta)
     if app is None:
         raise ErroDeAcao(f"não achei nenhum app instalado chamado '{nome}'")
     app_id, nome_app = app

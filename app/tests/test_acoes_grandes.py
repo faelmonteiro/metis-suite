@@ -105,14 +105,6 @@ class TestAbrir(unittest.TestCase):
 
     SEM_APP = "Erro: não achei nenhum app instalado chamado 'x'"
 
-    def test_pasta_conhecida_abre_a_pasta(self):
-        from agente.acoes import arquivos
-
-        with falsas(abrir_app=self.SEM_APP, abrir_endereco="Abri Downloads.") as m, \
-                mock.patch.object(arquivos, "_pasta_xdg", return_value=arquivos.Path("/home/u/Downloads")):
-            self.assertEqual(acoes.executar("abrir", {"alvo": "downloads"}), "Abri Downloads.")
-        m["abrir_endereco"].assert_called_once_with(endereco="/home/u/Downloads")
-
     def test_palavra_solta_abre_o_site_pela_busca(self):
         with falsas(abrir_app=self.SEM_APP, abrir_endereco="Abri duckduckgo.com.") as m:
             r = acoes.executar("abrir", {"alvo": "youtube"})

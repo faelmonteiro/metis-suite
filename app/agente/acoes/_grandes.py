@@ -21,7 +21,7 @@ import copy
 import re
 from urllib.parse import quote_plus
 
-from agente.acoes.base import ErroDeAcao, normalizar
+from agente.acoes.base import ErroDeAcao
 
 # -- chamar as pequenas ----------------------------------------------------------
 # Nas respostas das pequenas aparecem nomes que o modelo grande não tem.
@@ -111,35 +111,16 @@ def abrir(alvo: str = "", pesquisa: str = "", no_navegador_da_metis: bool = Fals
         return _p("abrir_endereco", pesquisa=pesquisa)
     if _ENDERECO.search(alvo):
         return _p("abrir_endereco", endereco=alvo)
-    r = _p("abrir_app", nome=alvo)
+    r = _p("abrir_app", nome=alvo)  # pasta conhecida ('downloads') abre a pasta
     # Só quando o app não existe; cancelado ou outro erro volta como está.
     if not r.lower().startswith("erro: não achei nenhum app"):
         return r
-    pasta = _pasta_conhecida(alvo)
-    if pasta is not None:
-        return _p("abrir_endereco", endereco=pasta)
     # 'youtube', 'netflix', 'g1': o primeiro resultado da busca ('\' do DuckDuckGo)
     # acerta o site sem chutar domínio ('g1.com' não é o G1).
     r2 = _p("abrir_endereco", endereco=f"https://duckduckgo.com/?q=%5C{quote_plus(alvo)}")
     if _falhou(r2):
         return r2
     return f"Não há app '{alvo}' instalado; abri o site de '{alvo}' no navegador (primeiro resultado da busca)."
-
-
-_CASA = ("casa", "home", "pasta pessoal", "inicio")
-
-
-def _pasta_conhecida(alvo: str) -> "str | None":
-    """'downloads', 'documentos/contas', 'pasta pessoal' -> caminho; outra coisa -> None."""
-    from agente.acoes import arquivos
-
-    primeiro = normalizar(alvo.replace("\\", "/").split("/")[0])
-    if primeiro not in arquivos._APELIDOS and normalizar(alvo) not in _CASA:
-        return None
-    try:
-        return str(arquivos.pasta(alvo))
-    except ErroDeAcao:
-        return None
 
 
 # -- passos no navegador da Metis --------------------------------------------------
@@ -351,7 +332,7 @@ def construir() -> dict[str, dict]:
 
     add("abrir",
         "Abre app instalado (pelo nome, em qualquer idioma), site, arquivo ou pasta ('downloads', '~/x.pdf'), "
-        "ou pesquisa na web. Para buscar num site, passe o endereço da busca (ex.: "
+        "ou pesquisa na web. Pasta abre no gerenciador de arquivos: passe só a pasta (alvo='downloads'). Para buscar num site, passe o endereço da busca (ex.: "
         "https://www.youtube.com/results?search_query=gatos). no_navegador_da_metis=true abre no Firefox "
         "da Metis, onde ela pode ler, preencher e clicar com agir_na_pagina.",
         _obj({"alvo": {**_S, "description": "App, site, arquivo ou pasta."},
